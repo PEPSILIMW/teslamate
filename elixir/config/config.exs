@@ -28,7 +28,7 @@ config :phoenix,
     PhoenixBakery.Zstd
   ]
 
-config :gettext, :default_locale, "en"
+config :gettext, :default_locale, "zh_Hans"
 
 # Localize is used for UI-language negotiation only (translations come
 # from Gettext, dates from Timex). The release deliberately ships no
@@ -42,7 +42,7 @@ config :gettext, :default_locale, "en"
 # "zh_Hans" collapses to :zh via likely subtags and loses zh-Hant.
 config :localize,
   otp_app: :teslamate,
-  default_locale: :en,
+  default_locale: :"zh-Hans",
   allow_runtime_locale_download: false,
   supported_locales: [
     :ca,

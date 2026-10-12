@@ -181,7 +181,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Speed"
+                "value": "速度"
               }
             ]
           },
@@ -201,7 +201,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Power"
+                "value": "功率"
               }
             ]
           },
@@ -233,7 +233,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Range (ideal)"
+                "value": "理想续航"
               },
               {
                 "id": "min",
@@ -249,7 +249,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Range (rated)"
+                "value": "额定续航"
               },
               {
                 "id": "min",
@@ -305,7 +305,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Range (est.)"
+                "value": "预估续航"
               },
               {
                 "id": "custom.axisPlacement",
@@ -501,7 +501,7 @@
           }
         }
       ],
-      "title": "Drive",
+      "title": "行程",
       "type": "timeseries"
     },
     {
@@ -545,9 +545,18 @@
       "maxDataPoints": 50000,
       "options": {
         "basemap": {
-          "config": {},
-          "name": "Layer 0",
-          "type": "osm-standard"
+          "config": {
+            "showFullAttribution": false,
+            "subdomains": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "url": "https://webrd0{1-4}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}"
+          },
+          "name": "高德地图",
+          "type": "xyz"
         },
         "controls": {
           "mouseWheelZoom": true,
@@ -628,7 +637,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n  $__time(date),\n  latitude,\n  longitude\nFROM positions\nWHERE \n  car_id = $car_id AND \n  $__timeFilter(date)\nORDER BY \n  date ASC",
+          "rawSql": "SELECT\n  $__time(date),\n  wgs84_to_gcj02_lat(latitude, longitude) as latitude,\n  wgs84_to_gcj02_lon(latitude, longitude) as longitude\nFROM positions\nWHERE \n  car_id = $car_id AND \n  $__timeFilter(date)\nORDER BY \n  date ASC",
           "refId": "A",
           "sql": {
             "columns": [
@@ -746,7 +755,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Elevation"
+                "value": "海拔"
               },
               {
                 "id": "color",
@@ -817,7 +826,7 @@
           }
         }
       ],
-      "title": "Elevation",
+      "title": "海拔",
       "type": "timeseries"
     },
     {
@@ -951,7 +960,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Outside Temperature"
+                "value": "车外温度"
               }
             ]
           },
@@ -970,7 +979,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Inside Temperature"
+                "value": "车内温度"
               }
             ]
           },
@@ -1094,7 +1103,7 @@
           }
         }
       ],
-      "title": "Temperatures",
+      "title": "温度",
       "type": "timeseries"
     },
     {
@@ -1353,7 +1362,7 @@
           }
         }
       ],
-      "title": "Tire Pressure",
+      "title": "胎压",
       "type": "timeseries"
     },
     {
@@ -1366,7 +1375,7 @@
       },
       "id": 36,
       "panels": [],
-      "title": "More Details",
+      "title": "更多详情",
       "type": "row"
     },
     {
@@ -1457,7 +1466,7 @@
           }
         }
       ],
-      "title": "Odometer (From - To)",
+      "title": "仪表总里程 (起始 - 结束)",
       "type": "stat"
     },
     {
@@ -1548,7 +1557,7 @@
           }
         }
       ],
-      "title": "Drive Duration",
+      "title": "行程时长",
       "type": "stat"
     },
     {
@@ -1631,7 +1640,7 @@
           }
         }
       ],
-      "title": "Selected Duration",
+      "title": "所选时间段",
       "type": "stat"
     },
     {
@@ -1764,7 +1773,7 @@
           }
         }
       ],
-      "title": "Speed Histogram ($speed_unit)",
+      "title": "速度分布直方图 ($speed_unit)",
       "transformations": [
         {
           "id": "filterFieldsByName",
@@ -1896,7 +1905,7 @@
           }
         }
       ],
-      "title": "Distance driven",
+      "title": "行驶距离",
       "type": "stat"
     },
     {
@@ -2006,7 +2015,7 @@
           }
         }
       ],
-      "title": "Elevation Summary",
+      "title": "海拔统计",
       "type": "stat"
     },
     {
@@ -2097,7 +2106,7 @@
           }
         }
       ],
-      "title": "Energy consumed (net)",
+      "title": "净消耗电量",
       "type": "stat"
     },
     {
@@ -2189,7 +2198,7 @@
           }
         }
       ],
-      "title": "Energy recovered",
+      "title": "动能回收电量",
       "type": "stat"
     },
     {
@@ -2305,7 +2314,7 @@
           }
         }
       ],
-      "title": "Consumption (net)",
+      "title": "净能耗",
       "type": "stat"
     },
     {
@@ -2413,7 +2422,7 @@
           }
         }
       ],
-      "title": "Ø Speed",
+      "title": "平均速度",
       "type": "stat"
     }
   ],
@@ -2481,7 +2490,7 @@
         },
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
         "includeAll": false,
-        "label": "Car",
+        "label": "车辆",
         "name": "car_id",
         "options": [],
         "query": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
@@ -2585,7 +2594,7 @@
     "refresh_intervals": []
   },
   "timezone": "browser",
-  "title": "Drive Details",
+  "title": "行程详情",
   "weekStart": "",
   "version": 1,
   "uid": "zm7wN6Zgz"

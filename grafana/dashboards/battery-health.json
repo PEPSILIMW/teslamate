@@ -128,7 +128,7 @@
           }
         }
       ],
-      "title": "Battery Capacity",
+      "title": "电池可用容量",
       "type": "stat"
     },
     {
@@ -271,7 +271,7 @@
           }
         }
       ],
-      "title": "Ranges [$preferred_range]",
+      "title": "续航里程 [$preferred_range]",
       "type": "stat"
     },
     {
@@ -444,7 +444,7 @@
           }
         }
       ],
-      "title": "Drive Stats",
+      "title": "驾驶统计",
       "type": "stat"
     },
     {
@@ -572,7 +572,7 @@
           }
         }
       ],
-      "title": "AC/DC - Energy Used",
+      "title": "交流/直流充电量",
       "type": "piechart"
     },
     {
@@ -679,7 +679,7 @@
           }
         }
       ],
-      "title": "Estimated Degradation",
+      "title": "预估电池衰减",
       "type": "gauge"
     },
     {
@@ -780,7 +780,7 @@
           }
         }
       ],
-      "title": "Battery Health",
+      "title": "电池健康",
       "type": "bargauge"
     },
     {
@@ -1021,7 +1021,7 @@
           }
         }
       ],
-      "title": "Charging Stats",
+      "title": "充电统计",
       "type": "stat"
     },
     {
@@ -1143,7 +1143,7 @@
           }
         }
       ],
-      "title": "Current SOC",
+      "title": "当前电量 (SOC)",
       "transformations": [
         {
           "id": "configFromData",
@@ -1287,7 +1287,7 @@
           }
         }
       ],
-      "title": "Efficiency",
+      "title": "能耗效率",
       "type": "stat"
     },
     {
@@ -1392,7 +1392,7 @@
           }
         }
       ],
-      "title": "Current Stored Energy",
+      "title": "当前储存电量",
       "type": "bargauge"
     },
     {
@@ -1472,7 +1472,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Mileage"
+                "value": "里程统计"
               }
             ]
           },
@@ -1484,7 +1484,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Battery Capacity"
+                "value": "电池可用容量"
               },
               {
                 "id": "unit",
@@ -1624,7 +1624,7 @@
           }
         }
       ],
-      "title": "Battery Capacity by Mileage",
+      "title": "电池容量与里程关系",
       "type": "xychart"
     }
   ],
@@ -1644,7 +1644,7 @@
         },
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC",
         "includeAll": false,
-        "label": "Car",
+        "label": "车辆",
         "name": "car_id",
         "options": [],
         "query": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC",
@@ -1767,7 +1767,7 @@
     "hidden": true
   },
   "timezone": "browser",
-  "title": "Battery Health",
+  "title": "电池健康",
   "weekStart": "",
   "version": 1,
   "uid": "jchmRiqUfXgTM"

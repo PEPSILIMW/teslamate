@@ -75,3 +75,23 @@ config/*.env
 
 # Codegraph
 .codegraph/
+
+# Archives and build packages
+*.tar
+*.tar.gz
+*.zip
+
+# Temporary maintenance scripts
+/*.py
+test_*.py
+fix_*.py
+inspect_*.py
+debug_*.py
+dump_*.py
+update_*.py
+apply_*.py
+permanent_*.py
+restore_*.py
+batch_*.py
+install_*.py
+search_*.py

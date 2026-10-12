@@ -181,7 +181,7 @@
           }
         }
       ],
-      "title": "Battery Level",
+      "title": "电池电量",
       "transformations": [
         {
           "id": "configFromData",
@@ -331,7 +331,7 @@
           }
         }
       ],
-      "title": "AC Input Voltage",
+      "title": "交流输入电压",
       "type": "gauge"
     },
     {
@@ -455,7 +455,7 @@
           }
         }
       ],
-      "title": "Charging Power",
+      "title": "充电功率",
       "transformations": [
         {
           "id": "configFromData",
@@ -604,7 +604,7 @@
           }
         }
       ],
-      "title": "Charge Level",
+      "title": "电量分布",
       "type": "timeseries"
     },
     {
@@ -715,7 +715,7 @@
           }
         }
       ],
-      "title": "Ø Consumption (net)",
+      "title": "平均净能耗",
       "type": "stat"
     },
     {
@@ -818,7 +818,7 @@
           }
         }
       ],
-      "title": "Ø Consumption (gross)",
+      "title": "平均总能耗",
       "type": "stat"
     },
     {
@@ -929,7 +929,7 @@
           }
         }
       ],
-      "title": "Total Distance logged",
+      "title": "已记录总里程",
       "type": "stat"
     },
     {
@@ -1050,7 +1050,7 @@
           }
         }
       ],
-      "title": "Range",
+      "title": "续航里程",
       "type": "stat"
     },
     {
@@ -1155,7 +1155,7 @@
           }
         }
       ],
-      "title": "Firmware",
+      "title": "固件",
       "type": "stat"
     },
     {
@@ -1273,7 +1273,7 @@
           }
         }
       ],
-      "title": "Odometer",
+      "title": "仪表里程",
       "type": "stat"
     },
     {
@@ -1361,7 +1361,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Power"
+                "value": "功率"
               },
               {
                 "id": "unit",
@@ -1401,7 +1401,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "AC Input Current"
+                "value": "交流输入电流"
               },
               {
                 "id": "unit",
@@ -1527,7 +1527,7 @@
           }
         }
       ],
-      "title": "Charging Details",
+      "title": "充电详情",
       "type": "timeseries"
     },
     {
@@ -1623,7 +1623,7 @@
           }
         }
       ],
-      "title": "Driver Temp",
+      "title": "驾驶员设定温度",
       "transformations": [
         {
           "id": "filterFieldsByName",
@@ -1730,7 +1730,7 @@
           }
         }
       ],
-      "title": "Outside Temp",
+      "title": "车外温度",
       "type": "gauge"
     },
     {
@@ -1806,7 +1806,7 @@
           "refId": "A"
         }
       ],
-      "title": "Inside Temp",
+      "title": "车内温度",
       "transformations": [
         {
           "id": "filterFieldsByName",
@@ -1970,7 +1970,7 @@
           }
         }
       ],
-      "title": "States",
+      "title": "状态记录",
       "type": "state-timeline"
     }
   ],
@@ -1991,7 +1991,7 @@
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
         "hide": 2,
         "includeAll": true,
-        "label": "Car",
+        "label": "车辆",
         "name": "car_id",
         "options": [],
         "query": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
@@ -2076,7 +2076,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Overview",
+  "title": "总览",
   "weekStart": "",
   "version": 1,
   "uid": "kOuP_Fggz"

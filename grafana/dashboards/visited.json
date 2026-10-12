@@ -637,9 +637,18 @@
       "maxDataPoints": 10000000,
       "options": {
         "basemap": {
-          "config": {},
-          "name": "Layer 0",
-          "type": "osm-standard"
+          "config": {
+            "showFullAttribution": false,
+            "subdomains": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "url": "https://webrd0{1-4}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}"
+          },
+          "name": "高德地图",
+          "type": "xyz"
         },
         "controls": {
           "mouseWheelZoom": true,
@@ -769,7 +778,7 @@
           "refId": "Cities"
         }
       ],
-      "title": "Map",
+      "title": "地图足迹",
       "type": "geomap"
     },
     {
@@ -812,7 +821,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "First visit"
+                "value": "首次到访"
               },
               {
                 "id": "unit",
@@ -828,7 +837,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Last visit"
+                "value": "最近到访"
               },
               {
                 "id": "unit",
@@ -844,7 +853,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Cities"
+                "value": "城市数"
               }
             ]
           },
@@ -856,7 +865,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Days"
+                "value": "天数"
               }
             ]
           },
@@ -880,7 +889,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Country"
+                "value": "国家"
               }
             ]
           }
@@ -909,7 +918,7 @@
           "withTransforms": false
         }
       ],
-      "title": "Countries",
+      "title": "到访国家统计",
       "transformations": [
         {
           "id": "groupBy",
@@ -991,7 +1000,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "First visit"
+                "value": "首次到访"
               },
               {
                 "id": "unit",
@@ -1007,7 +1016,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Last visit"
+                "value": "最近到访"
               },
               {
                 "id": "unit",
@@ -1040,7 +1049,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Days"
+                "value": "天数"
               }
             ]
           },
@@ -1064,7 +1073,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Country"
+                "value": "国家"
               }
             ]
           }
@@ -1093,7 +1102,7 @@
           "withTransforms": false
         }
       ],
-      "title": "Cities",
+      "title": "到访城市统计",
       "transformations": [
         {
           "id": "groupBy",
@@ -1298,7 +1307,7 @@
           "refId": "A"
         }
       ],
-      "title": "Days in selected city",
+      "title": "所选城市明细",
       "type": "table"
     }
   ],
@@ -1489,7 +1498,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Visited",
+  "title": "足迹",
   "weekStart": "",
   "version": 2,
   "uid": "RG_DxSmgk"

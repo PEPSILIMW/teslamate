@@ -1,165 +1,297 @@
 defmodule TeslaMate.Locations.Geocoder do
   alias TeslaMate.Locations.Address
 
-  defp client do
+  @amap_base_url "https://restapi.amap.com/v3"
+  @osm_base_url "https://nominatim.openstreetmap.org"
+
+  defp get_api_key do
+    case System.get_env("AMAP_KEY") || System.get_env("AMAP_REST_KEY") || Application.get_env(:teslamate, :amap_key, "") do
+      key when is_binary(key) -> String.trim(key)
+      _ -> ""
+    end
+  end
+
+  defp amap_client do
     Tesla.client(
       [
-        {Tesla.Middleware.BaseUrl, "https://nominatim.openstreetmap.org"},
+        {Tesla.Middleware.BaseUrl, @amap_base_url},
         {Tesla.Middleware.Headers, [{"user-agent", "TeslaMate/#{TeslaMate.Version.version()}"}]},
         Tesla.Middleware.JSON,
-        {Tesla.Middleware.Logger, debug: true, level: &log_level/1}
+        {Tesla.Middleware.Logger, debug: false, level: &log_level/1}
       ],
-      {Tesla.Adapter.Finch, name: TeslaMate.HTTP, receive_timeout: 30_000}
+      {Tesla.Adapter.Finch, name: TeslaMate.HTTP, receive_timeout: 10_000}
     )
   end
 
-  defp get(url, opts), do: Tesla.get(client(), url, opts)
+  defp osm_client do
+    Tesla.client(
+      [
+        {Tesla.Middleware.BaseUrl, @osm_base_url},
+        {Tesla.Middleware.Headers, [
+          {"user-agent", "TeslaMate-Zh/#{TeslaMate.Version.version()} (teslamate-zh@github)"},
+          {"accept-language", "zh-CN,zh;q=0.9"}
+        ]},
+        Tesla.Middleware.JSON,
+        {Tesla.Middleware.Logger, debug: false, level: &log_level/1}
+      ],
+      {Tesla.Adapter.Finch, name: TeslaMate.HTTP, receive_timeout: 10_000}
+    )
+  end
 
-  def reverse_lookup(lat, lon, lang \\ "en") do
+  def reverse_lookup(lat, lon, lang \\ "zh-CN") do
+    key = get_api_key()
+
+    if key != "" do
+      case amap_reverse_lookup(lat, lon, key) do
+        {:ok, address} -> {:ok, address}
+        {:error, reason} ->
+          # AMap failed, fallback to OSM
+          osm_reverse_lookup(lat, lon, lang)
+      end
+    else
+      # No AMap Key configured, use OSM directly
+      osm_reverse_lookup(lat, lon, lang)
+    end
+  end
+
+  defp amap_reverse_lookup(lat, lon, key) do
     opts = [
-      format: :jsonv2,
-      addressdetails: 1,
-      extratags: 1,
-      namedetails: 1,
-      zoom: 19,
-      lat: lat,
-      lon: lon
+      key: key,
+      location: "#{lon},#{lat}",
+      coordsys: "gps",
+      extensions: "all",
+      radius: 800,
+      output: "JSON"
     ]
 
-    with {:ok, address_raw} <- query("/reverse", lang, opts),
-         {:ok, address} <- into_address(address_raw) do
+    with {:ok, %Tesla.Env{status: 200, body: %{"status" => "1", "regeocode" => _} = body}} <-
+           Tesla.get(amap_client(), "/geocode/regeo", query: opts),
+         {:ok, address} <- into_amap_address(body, lat, lon) do
       {:ok, address}
+    else
+      {:ok, %Tesla.Env{status: 200, body: %{"info" => info, "infocode" => code}}} ->
+        {:error, {:amap_error, "#{info} (code: #{code})"}}
+
+      {:error, reason} ->
+        {:error, reason}
+
+      _ ->
+        {:error, :amap_lookup_failed}
+    end
+  end
+
+  defp osm_reverse_lookup(lat, lon, _lang) do
+    opts = [
+      lat: lat,
+      lon: lon,
+      format: "jsonv2",
+      "accept-language": "zh-CN"
+    ]
+
+    with {:ok, %Tesla.Env{status: 200, body: body}} when is_map(body) <-
+           Tesla.get(osm_client(), "/reverse", query: opts),
+         {:ok, address} <- into_osm_address(body, lat, lon) do
+      {:ok, address}
+    else
+      _ ->
+        # Ultimate fallback when all networks fail
+        fallback_address(lat, lon)
     end
   end
 
   def details(addresses, lang) when is_list(addresses) do
-    osm_ids =
-      addresses
-      |> Enum.reject(fn %Address{} = a -> a.osm_id == nil or a.osm_type in [nil, "unknown"] end)
-      |> Enum.map(fn %Address{} = a ->
-        "#{String.upcase(String.at(a.osm_type, 0))}#{a.osm_id}"
+    results =
+      Enum.map(addresses, fn %Address{} = a ->
+        lat = if is_struct(a.latitude, Decimal), do: Decimal.to_float(a.latitude), else: a.latitude
+        lon = if is_struct(a.longitude, Decimal), do: Decimal.to_float(a.longitude), else: a.longitude
+
+        case reverse_lookup(lat, lon, lang) do
+          {:ok, address} -> address
+          {:error, _reason} -> nil
+        end
       end)
-      |> Enum.join(",")
 
-    params = [
-      osm_ids: osm_ids,
-      format: :jsonv2,
-      addressdetails: 1,
-      extratags: 1,
-      namedetails: 1,
-      zoom: 19
-    ]
-
-    with {:ok, raw_addresses} <- query("/lookup", lang, params) do
-      addresses =
-        Enum.map(raw_addresses, fn attrs ->
-          case into_address(attrs) do
-            {:ok, address} -> address
-            {:error, reason} -> throw({:invalid_address, reason})
-          end
-        end)
-
-      {:ok, addresses}
-    end
-  catch
-    {:invalid_address, reason} ->
-      {:error, reason}
+    {:ok, results}
   end
 
-  defp query(url, lang, params) do
-    case get(url, query: params, headers: [{"Accept-Language", lang}]) do
-      {:ok, %Tesla.Env{status: 200, body: body}} -> {:ok, body}
-      {:ok, %Tesla.Env{body: %{"error" => reason}}} -> {:error, reason}
-      {:ok, %Tesla.Env{} = env} -> {:error, reason: "Unexpected response", env: env}
-      {:error, reason} -> {:error, reason}
-    end
-  end
+  defp into_amap_address(%{"status" => "1", "regeocode" => regeo} = raw, lat, lon) do
+    comp = Map.get(regeo, "addressComponent", %{})
+    formatted_address = Map.get(regeo, "formatted_address")
 
-  # Address fields from Nominatim's address labels
-  #
-  # A label fills the field whose rank range holds the label's address rank,
-  # the way Nominatim assigns ranks to GeocodeJSON fields (GEOCODEJSON_RANKS).
-  # The ranks come from settings/address-levels.json, and from ADMIN_LABELS for
-  # administrative boundaries. A label with two sources takes the rank seen in
-  # real responses (city_block: boundaries of rank 24 in Paris and Jakarta),
-  # otherwise the rank of the source used more often in OSM. Within a field the
-  # more specific label goes first, and place and boundary labels go before
-  # landuse labels, which describe how land is used rather than a locality.
-  #
-  # Beyond the documentation: a street area below rank 26 carries its highway
-  # type as label (pedestrian: Red Square). A boundary's place value is its
-  # label at the boundary's rank; for the undocumented ones the rank follows
-  # the admin_level their boundaries carry in OSM: territory 4, department 6,
-  # subdistrict mostly 7, township and subcounty 8, ward 9. region is left out:
-  # its level varies by country, from a municipal district in Ireland to a
-  # federal district in Russia.
-  # Sources: https://github.com/osm-search/Nominatim (docs/api/Output.md,
-  # settings/address-levels.json, src/nominatim_api/v1/)
+    first_aoi =
+      case Map.get(regeo, "aois") do
+        [first | _] when is_map(first) -> first
+        _ -> nil
+      end
 
-  # street: ranks 25-27
-  @road_labels ~w(road pedestrian footway path isolated_dwelling farm mountain_pass square locality)
+    first_poi =
+      case Map.get(regeo, "pois") do
+        [first | _] when is_map(first) -> first
+        _ -> nil
+      end
 
-  # district and locality: ranks 17-24
-  @neighbourhood_labels ~w(neighbourhood city_block subdivision quarter suburb hamlet croft borough city_district ward) ++
-                          ~w(residential farmyard industrial commercial allotments retail)
+    street_number = Map.get(comp, "streetNumber", %{})
 
-  # city: ranks 13-16
-  @city_labels ~w(city town village township subcounty municipality subdistrict)
+    road =
+      if is_map(street_number),
+        do: Map.get(street_number, "street"),
+        else: nil
 
-  # county: ranks 10-12
-  @county_labels ~w(county district department)
+    house_number =
+      if is_map(street_number),
+        do: Map.get(street_number, "number"),
+        else: nil
 
-  # state: ranks 5-9
-  @state_labels ~w(state province territory)
+    township = Map.get(comp, "township")
 
-  defp into_address(%{"error" => "Unable to geocode"} = raw) do
-    unknown_address = %{
-      display_name: "Unknown",
-      osm_type: "unknown",
-      osm_id: 0,
-      latitude: 0.0,
-      longitude: 0.0,
-      raw: raw
-    }
+    name =
+      (first_aoi && Map.get(first_aoi, "name")) ||
+        (first_poi && Map.get(first_poi, "name")) ||
+        get_nested(comp, ["neighborhood", "name"]) ||
+        get_nested(comp, ["building", "name"]) ||
+        (road && if(house_number, do: "#{road}#{house_number}", else: road)) ||
+        (is_binary(township) && township != "" && township) ||
+        formatted_address
 
-    {:ok, unknown_address}
-  end
+    neighbourhood =
+      (first_aoi && Map.get(first_aoi, "name")) ||
+        get_nested(comp, ["neighborhood", "name"]) || township
 
-  defp into_address(%{"error" => reason}) do
-    {:error, {:geocoding_failed, reason}}
-  end
+    province = Map.get(comp, "province")
 
-  defp into_address(raw) do
+    district =
+      case Map.get(comp, "district") do
+        d when is_binary(d) and d != "" -> d
+        _ -> nil
+      end
+
+    # Prefer district for municipalities (e.g. 嘉定区, 虹口区) so Grafana displays District
+    city =
+      district ||
+      case Map.get(comp, "city") do
+        c when is_binary(c) and c != "" -> c
+        _ -> province
+      end
+
+    country =
+      case Map.get(comp, "country") do
+        c when is_binary(c) and c != "" -> c
+        _ -> "中国"
+      end
+
+    osm_id =
+      :erlang.phash2({
+        Float.round(lat * 1.0, 4),
+        Float.round(lon * 1.0, 4),
+        formatted_address
+      })
+
     address = %{
-      display_name: Map.get(raw, "display_name"),
-      osm_id: Map.get(raw, "osm_id"),
-      osm_type: Map.get(raw, "osm_type"),
-      latitude: Map.get(raw, "lat"),
-      longitude: Map.get(raw, "lon"),
-      name:
-        Map.get(raw, "name") || get_in(raw, ["namedetails", "name"]) ||
-          get_in(raw, ["namedetails", "alt_name"]),
-      house_number: get_in(raw, ["address", "house_number"]),
-      road: raw["address"] |> get_first(@road_labels),
-      neighbourhood: raw["address"] |> get_first(@neighbourhood_labels),
-      city: raw["address"] |> get_first(@city_labels),
-      county: raw["address"] |> get_first(@county_labels),
-      postcode: get_in(raw, ["address", "postcode"]),
-      state: raw["address"] |> get_first(@state_labels),
-      state_district: get_in(raw, ["address", "state_district"]),
-      country: get_in(raw, ["address", "country"]),
+      display_name: formatted_address,
+      osm_id: osm_id,
+      osm_type: "amap",
+      latitude: lat,
+      longitude: lon,
+      name: name,
+      house_number: house_number,
+      road: road,
+      neighbourhood: neighbourhood,
+      city: city,
+      county: district,
+      postcode: Map.get(comp, "adcode"),
+      state: province,
+      state_district: nil,
+      country: country,
       raw: raw
     }
 
     {:ok, address}
   end
 
-  defp get_first(nil, _labels), do: nil
-  defp get_first(_address, []), do: nil
+  defp into_osm_address(body, lat, lon) do
+    addr = Map.get(body, "address", %{})
+    display_name = Map.get(body, "display_name", "")
 
-  defp get_first(address, [label | labels]) do
-    with nil <- Map.get(address, label), do: get_first(address, labels)
+    name =
+      Map.get(addr, "amenity") ||
+      Map.get(addr, "residential") ||
+      Map.get(addr, "building") ||
+      Map.get(addr, "university") ||
+      Map.get(addr, "college") ||
+      Map.get(addr, "school") ||
+      Map.get(addr, "highway") ||
+      Map.get(addr, "road") ||
+      Map.get(body, "name") ||
+      Map.get(addr, "suburb") ||
+      (case String.split(display_name, ",") do
+         [first | _] when byte_size(first) > 0 -> String.trim(first)
+         _ -> "地点"
+       end)
+
+    city =
+      Map.get(addr, "district") ||
+      Map.get(addr, "city_district") ||
+      Map.get(addr, "city") ||
+      Map.get(addr, "suburb") ||
+      Map.get(addr, "county") ||
+      Map.get(addr, "state") ||
+      "中国"
+
+    osm_id = Map.get(body, "osm_id") || :erlang.phash2({lat, lon})
+
+    address = %{
+      display_name: display_name,
+      osm_id: osm_id,
+      osm_type: Map.get(body, "osm_type", "node"),
+      latitude: lat,
+      longitude: lon,
+      name: name,
+      house_number: Map.get(addr, "house_number"),
+      road: Map.get(addr, "road"),
+      neighbourhood: Map.get(addr, "neighbourhood") || Map.get(addr, "suburb"),
+      city: city,
+      county: Map.get(addr, "county"),
+      postcode: Map.get(addr, "postcode"),
+      state: Map.get(addr, "state"),
+      state_district: nil,
+      country: Map.get(addr, "country", "中国"),
+      raw: body
+    }
+
+    {:ok, address}
   end
+
+  defp fallback_address(lat, lon) do
+    osm_id = :erlang.phash2({lat, lon})
+    address = %{
+      display_name: "#{Float.round(lat * 1.0, 5)}, #{Float.round(lon * 1.0, 5)}",
+      osm_id: osm_id,
+      osm_type: "fallback",
+      latitude: lat,
+      longitude: lon,
+      name: "地点",
+      house_number: nil,
+      road: nil,
+      neighbourhood: nil,
+      city: "中国",
+      county: nil,
+      postcode: nil,
+      state: nil,
+      state_district: nil,
+      country: "中国",
+      raw: %{}
+    }
+    {:ok, address}
+  end
+
+  defp get_nested(map, keys) when is_map(map) do
+    case get_in(map, keys) do
+      val when is_binary(val) and val != "" -> val
+      _ -> nil
+    end
+  end
+
+  defp get_nested(_not_map, _keys), do: nil
 
   defp log_level({:ok, %Tesla.Env{} = env}) when env.status >= 400, do: :warning
   defp log_level({:ok, %Tesla.Env{}}), do: :info

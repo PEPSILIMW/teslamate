@@ -121,7 +121,7 @@
           }
         }
       ],
-      "title": "# of Drives",
+      "title": "行程次数",
       "type": "stat"
     },
     {
@@ -231,7 +231,7 @@
           }
         }
       ],
-      "title": "Total Distance logged",
+      "title": "已记录总里程",
       "type": "stat"
     },
     {
@@ -316,7 +316,7 @@
           }
         }
       ],
-      "title": "Total Energy consumed (net)",
+      "title": "总净消耗电量",
       "type": "stat"
     },
     {
@@ -434,7 +434,7 @@
           }
         }
       ],
-      "title": "Median distance of a drive",
+      "title": "单次行程中位数距离",
       "type": "stat"
     },
     {
@@ -525,7 +525,7 @@
           "refId": "A"
         }
       ],
-      "title": "Ø Distance driven per day",
+      "title": "日均行驶里程",
       "type": "stat"
     },
     {
@@ -591,7 +591,7 @@
           "refId": "A"
         }
       ],
-      "title": "Ø Energy consumed (net) per day",
+      "title": "日均消耗电量 (净)",
       "type": "stat"
     },
     {
@@ -711,7 +711,7 @@
           }
         }
       ],
-      "title": "Max Speed",
+      "title": "最高速度",
       "type": "stat"
     },
     {
@@ -832,7 +832,7 @@
         }
       ],
       "timeFrom": "30d",
-      "title": "Max Speed",
+      "title": "最高速度",
       "type": "stat"
     },
     {
@@ -953,7 +953,7 @@
         }
       ],
       "timeFrom": "7d",
-      "title": "Max Speed",
+      "title": "最高速度",
       "type": "stat"
     },
     {
@@ -1086,7 +1086,7 @@
           }
         }
       ],
-      "title": "Speed Histogram ($speed_unit)",
+      "title": "速度分布直方图 ($speed_unit)",
       "transformations": [
         {
           "id": "filterFieldsByName",
@@ -1211,7 +1211,7 @@
           }
         }
       ],
-      "title": "Extrapolated monthly mileage",
+      "title": "预估月行驶里程",
       "type": "stat"
     },
     {
@@ -1302,7 +1302,7 @@
           "refId": "A"
         }
       ],
-      "title": "Extrapolated annual mileage",
+      "title": "预估年行驶里程",
       "transformations": [
         {
           "id": "calculateField",
@@ -1454,7 +1454,7 @@
           }
         }
       ],
-      "title": "Top 10 Destinations (in this period)",
+      "title": "最常去目的地 Top 10 (本周期)",
       "type": "bargauge"
     }
   ],
@@ -1474,7 +1474,7 @@
         },
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
         "includeAll": false,
-        "label": "Car",
+        "label": "车辆",
         "name": "car_id",
         "options": [],
         "query": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
@@ -1594,7 +1594,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Drive Stats",
+  "title": "驾驶统计",
   "weekStart": "",
   "version": 1,
   "uid": "_7WkNSyWk"

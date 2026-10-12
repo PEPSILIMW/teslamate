@@ -115,7 +115,7 @@
               },
               {
                 "id": "displayName",
-                "value": "AC Input Voltage"
+                "value": "交流输入电压"
               },
               {
                 "id": "unit",
@@ -151,7 +151,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Power"
+                "value": "功率"
               },
               {
                 "id": "unit",
@@ -223,7 +223,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Range"
+                "value": "续航里程"
               }
             ]
           },
@@ -235,7 +235,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "AC Input Current"
+                "value": "交流输入电流"
               },
               {
                 "id": "unit",
@@ -319,7 +319,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Phases"
+                "value": "相数"
               },
               {
                 "id": "custom.axisPlacement",
@@ -389,7 +389,7 @@
           }
         }
       ],
-      "title": "Charge Details",
+      "title": "充电详情",
       "type": "timeseries"
     },
     {
@@ -491,7 +491,7 @@
           }
         }
       ],
-      "title": "Cost",
+      "title": "费用",
       "type": "stat"
     },
     {
@@ -615,7 +615,7 @@
           ]
         }
       ],
-      "title": "Duration",
+      "title": "时长",
       "type": "stat"
     },
     {
@@ -874,7 +874,7 @@
           }
         }
       ],
-      "title": "Charge Energy",
+      "title": "充电电量",
       "type": "stat"
     },
     {
@@ -921,9 +921,18 @@
       "maxDataPoints": 500,
       "options": {
         "basemap": {
-          "config": {},
-          "name": "Layer 0",
-          "type": "osm-standard"
+          "config": {
+            "showFullAttribution": false,
+            "subdomains": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "url": "https://webrd0{1-4}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}"
+          },
+          "name": "高德地图",
+          "type": "xyz"
         },
         "controls": {
           "mouseWheelZoom": true,
@@ -1007,7 +1016,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT\n\t$__time(date),\n\tunnest(ARRAY[latitude, latitude]) AS latitude,\n\tunnest(ARRAY[longitude, longitude]) AS longitude\nFROM\n\tcharging_processes c\n\tJOIN positions p ON c.position_id = p.id\nWHERE\n\t$__timeFilter(date)\n\tAND c.car_id = $car_id;",
+          "rawSql": "SELECT\n\t$__time(date),\n\twgs84_to_gcj02_lat(unnest(ARRAY[latitude, latitude]), unnest(ARRAY[longitude, longitude])) AS latitude,\n\twgs84_to_gcj02_lon(unnest(ARRAY[latitude, latitude]), unnest(ARRAY[longitude, longitude])) AS longitude\nFROM\n\tcharging_processes c\n\tJOIN positions p ON c.position_id = p.id\nWHERE\n\t$__timeFilter(date)\n\tAND c.car_id = $car_id;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -1177,7 +1186,7 @@
           }
         }
       ],
-      "title": "Battery Level",
+      "title": "电池电量",
       "type": "stat"
     },
     {
@@ -1261,7 +1270,7 @@
           }
         }
       ],
-      "title": "Ø Power",
+      "title": "平均功率",
       "type": "stat"
     },
     {
@@ -1369,7 +1378,7 @@
           }
         }
       ],
-      "title": "Ø Outdoor Temperature",
+      "title": "平均室外温度",
       "type": "stat"
     },
     {
@@ -1427,7 +1436,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Start"
+                "value": "开始时间"
               }
             ]
           },
@@ -1451,7 +1460,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "End"
+                "value": "结束时间"
               }
             ]
           }
@@ -1569,7 +1578,7 @@
           }
         }
       ],
-      "title": "Ranges ($preferred_range)",
+      "title": "续航里程 ($preferred_range)",
       "type": "stat"
     },
     {
@@ -1774,7 +1783,7 @@
           }
         }
       ],
-      "title": "Charging curve",
+      "title": "充电曲线",
       "type": "xychart"
     }
   ],
@@ -1826,7 +1835,7 @@
         },
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
         "includeAll": false,
-        "label": "Car",
+        "label": "车辆",
         "name": "car_id",
         "options": [],
         "query": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
@@ -1911,7 +1920,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Charge Details",
+  "title": "充电详情",
   "weekStart": "",
   "version": 1,
   "uid": "BHhxFeZRz"

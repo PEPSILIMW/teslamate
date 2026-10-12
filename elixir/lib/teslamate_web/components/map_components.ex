@@ -7,20 +7,21 @@ defmodule TeslaMateWeb.MapComponents do
 
   use Phoenix.Component
 
-  @tile_url "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+  @tile_url "https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}"
+  @subdomains ["1", "2", "3", "4"]
 
   @tile_layer Jason.encode!(%{
                 url: @tile_url,
                 options: %{
-                  maxZoom: 19,
+                  subdomains: @subdomains,
+                  maxZoom: 18,
+                  minZoom: 3,
                   attribution:
-                    ~s(&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors),
-                  referrerPolicy: "strict-origin-when-cross-origin"
+                    ~s(&copy; <a href="https://www.amap.com/" target="_blank">高德地图 AutoNavi</a>)
                 }
               })
 
-  %URI{scheme: scheme, host: host, port: port} = URI.parse(@tile_url)
-  @tile_origin URI.to_string(%URI{scheme: scheme, host: host, port: port})
+  @tile_origin "https://webrd01.is.autonavi.com"
 
   @doc "The tile layer as JSON for the `data-tile-layer` attribute of a map hook."
   def tile_layer, do: @tile_layer

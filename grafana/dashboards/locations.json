@@ -115,7 +115,7 @@
           }
         }
       ],
-      "title": "# of Addresses",
+      "title": "地址数量",
       "transformations": [
         {
           "id": "organize",
@@ -195,7 +195,7 @@
           "refId": "A"
         }
       ],
-      "title": "# of Cities",
+      "title": "城市数量",
       "transformations": [
         {
           "id": "organize",
@@ -275,7 +275,7 @@
           "refId": "A"
         }
       ],
-      "title": "# of States",
+      "title": "状态数量",
       "transformations": [
         {
           "id": "organize",
@@ -355,7 +355,7 @@
           "refId": "A"
         }
       ],
-      "title": "# of Countries",
+      "title": "国家/地区数量",
       "transformations": [
         {
           "id": "organize",
@@ -465,7 +465,7 @@
           }
         }
       ],
-      "title": "Cities",
+      "title": "到访城市",
       "type": "bargauge"
     },
     {
@@ -560,7 +560,7 @@
           }
         }
       ],
-      "title": "States",
+      "title": "状态记录",
       "type": "bargauge"
     },
     {
@@ -680,7 +680,7 @@
           }
         }
       ],
-      "title": "Last visited",
+      "title": "最后到访",
       "type": "table"
     },
     {
@@ -760,17 +760,17 @@
                 "value": 2
               },
               {
+                "id": "custom.align"
+              },
+              {
                 "id": "links",
                 "value": [
                   {
-                    "targetBlank": false,
-                    "title": "",
-                    "url": "${base_url:raw}/geo-fences/${__data.fields.path}"
+                    "targetBlank": true,
+                    "title": "高德地图查看位置",
+                    "url": "${__data.fields.path:raw}"
                   }
                 ]
-              },
-              {
-                "id": "custom.align"
               }
             ]
           },
@@ -828,7 +828,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "State"
+                "value": "状态"
               },
               {
                 "id": "unit",
@@ -904,7 +904,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT\n  CONCAT('new?lat=', latitude, '&lng=', longitude) as path,\n\tCOALESCE(name, CONCAT(road, ' ', house_number)) AS name,\n\tneighbourhood,\n\tcity,\n\tstate,\n\tcountry\nFROM addresses\nWHERE display_name ilike '%$address_filter%' and id in (\n  select start_address_id from drives where car_id in ($car_id) and $__timeFilter(start_date)\n  union\n  select end_address_id from drives where car_id in ($car_id) and $__timeFilter(end_date)\n  union\n  select address_id from charging_processes where car_id in ($car_id) and ($__timeFilter(start_date) or $__timeFilter(end_date))\n)\nORDER BY inserted_at DESC\nLIMIT 100;",
+          "rawSql": "SELECT\n  CONCAT('https://uri.amap.com/marker?position=', longitude, ',', latitude, '&name=', COALESCE(name, '地址'), '&coordinate=wgs84&callnative=0') as path,\n\tCOALESCE(name, CONCAT(road, ' ', house_number)) AS name,\n\tneighbourhood,\n\tcity,\n\tstate,\n\tcountry\nFROM addresses\nWHERE display_name ilike '%$address_filter%' and id in (\n  select start_address_id from drives where car_id in ($car_id) and $__timeFilter(start_date)\n  union\n  select end_address_id from drives where car_id in ($car_id) and $__timeFilter(end_date)\n  union\n  select address_id from charging_processes where car_id in ($car_id) and ($__timeFilter(start_date) or $__timeFilter(end_date))\n)\nORDER BY inserted_at DESC\nLIMIT 100;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -925,7 +925,7 @@
           }
         }
       ],
-      "title": "Addresses",
+      "title": "地址列表",
       "transformations": [
         {
           "id": "merge",
@@ -983,7 +983,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Time"
+                "value": "时间"
               },
               {
                 "id": "unit",
@@ -1086,7 +1086,7 @@
           }
         }
       ],
-      "title": "Geo-fences",
+      "title": "地理围栏",
       "transformations": [
         {
           "id": "merge",
@@ -1115,7 +1115,7 @@
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
         "hide": 1,
         "includeAll": true,
-        "label": "Car",
+        "label": "车辆",
         "multi": true,
         "name": "car_id",
         "options": [],
@@ -1147,7 +1147,7 @@
           "text": "",
           "value": ""
         },
-        "label": "Address",
+        "label": "地址",
         "name": "address_filter",
         "options": [
           {
@@ -1167,7 +1167,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Locations",
+  "title": "常用地点",
   "weekStart": "",
   "version": 1,
   "uid": "ZzhF-aRWz"

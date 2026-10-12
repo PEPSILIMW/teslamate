@@ -101,9 +101,18 @@
       "maxDataPoints": 500,
       "options": {
         "basemap": {
-          "config": {},
-          "name": "Layer 0",
-          "type": "osm-standard"
+          "config": {
+            "showFullAttribution": false,
+            "subdomains": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "url": "https://webrd0{1-4}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}"
+          },
+          "name": "高德地图",
+          "type": "xyz"
         },
         "controls": {
           "mouseWheelZoom": true,
@@ -179,7 +188,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "with unioned_positions as (\n\n    -- fetch all positions based on start_date of drives so the map aligns with data shown in other panels\n    select p.*\n    from positions p\n             inner join drives d on p.drive_id = d.id\n    where p.car_id = $car_id and $__timeFilter(d.start_date)\n\n    union all\n\n    -- get all positions logged while not driving\n    select *\n    from positions p\n    where p.car_id = $car_id and drive_id is null and $__timeFilter(date))\n\nSELECT $__timeGroup(date, '5s')                AS time,\n       avg(latitude)                           AS latitude,\n       avg(longitude)                          AS longitude\nfrom unioned_positions\nGROUP BY 1\nORDER BY 1 ASC",
+          "rawSql": "with unioned_positions as (\n    select p.*\n    from positions p\n             inner join drives d on p.drive_id = d.id\n    where p.car_id = $car_id and $__timeFilter(d.start_date)\n    union all\n    select *\n    from positions p\n    where p.car_id = $car_id and drive_id is null and $__timeFilter(date))\nSELECT $__timeGroup(date, '5s') AS time,\n       wgs84_to_gcj02_lat(avg(latitude), avg(longitude)) AS latitude,\n       wgs84_to_gcj02_lon(avg(latitude), avg(longitude)) AS longitude\nfrom unioned_positions\nGROUP BY 1\nORDER BY 1 ASC",
           "refId": "A",
           "sql": {
             "columns": [
@@ -235,7 +244,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Mileage"
+                "value": "行驶距离"
               }
             ]
           },
@@ -251,7 +260,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Mileage"
+                "value": "行驶距离"
               }
             ]
           }
@@ -488,7 +497,7 @@
           }
         }
       ],
-      "title": "Time spent",
+      "title": "停留时长",
       "type": "piechart"
     },
     {
@@ -768,7 +777,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Ø Consumption (net)"
+                "value": "平均净能耗"
               }
             ]
           },
@@ -784,7 +793,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Ø Consumption (net)"
+                "value": "平均净能耗"
               }
             ]
           }
@@ -887,7 +896,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Ø Consumption (gross)"
+                "value": "平均总能耗"
               }
             ]
           },
@@ -903,7 +912,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Ø Consumption (gross)"
+                "value": "平均总能耗"
               }
             ]
           }
@@ -1531,7 +1540,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Date"
+                "value": "开始时间"
               },
               {
                 "id": "unit",
@@ -1561,7 +1570,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Ø Consumption (net)"
+                "value": "平均能耗"
               },
               {
                 "id": "unit",
@@ -1585,7 +1594,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Ø Consumption (net)"
+                "value": "平均能耗"
               },
               {
                 "id": "unit",
@@ -1609,7 +1618,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Distance"
+                "value": "行驶距离"
               },
               {
                 "id": "unit",
@@ -1633,21 +1642,21 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Start"
+                "value": "起点"
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 200
               },
               {
                 "id": "links",
                 "value": [
                   {
-                    "targetBlank": false,
-                    "title": "Create or edit geo-fence",
-                    "url": "${base_url:raw}/geo-fences/${__data.fields.start_path}"
+                    "targetBlank": true,
+                    "title": "高德地图查看起点",
+                    "url": "${__data.fields.start_path:raw}"
                   }
                 ]
-              },
-              {
-                "id": "custom.minWidth",
-                "value": 200
               }
             ]
           },
@@ -1659,21 +1668,21 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Destination"
+                "value": "终点"
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 200
               },
               {
                 "id": "links",
                 "value": [
                   {
-                    "targetBlank": false,
-                    "title": "Create or edit geo-fence",
-                    "url": "${base_url:raw}/geo-fences/${__data.fields.end_path}"
+                    "targetBlank": true,
+                    "title": "高德地图查看终点",
+                    "url": "${__data.fields.end_path:raw}"
                   }
                 ]
-              },
-              {
-                "id": "custom.minWidth",
-                "value": 200
               }
             ]
           },
@@ -1685,7 +1694,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Duration"
+                "value": "时长"
               },
               {
                 "id": "unit",
@@ -1730,7 +1739,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Distance"
+                "value": "行驶距离"
               },
               {
                 "id": "unit",
@@ -1835,7 +1844,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH data AS (\n  SELECT\n    floor(extract(epoch FROM start_date)) * 1000 AS start_date_ts,\n    ceil(extract(epoch FROM end_date)) * 1000 AS end_date_ts,\n    car.id as car_id,\n    CASE WHEN start_geofence.id IS NULL THEN CONCAT('new?lat=', start_position.latitude, '&lng=', start_position.longitude)\n         WHEN start_geofence.id IS NOT NULL THEN CONCAT(start_geofence.id, '/edit')\n    END as start_path,\n    CASE WHEN end_geofence.id IS NULL THEN CONCAT('new?lat=', end_position.latitude, '&lng=', end_position.longitude)\n         WHEN end_geofence.id IS NOT NULL THEN CONCAT(end_geofence.id, '/edit')\n    END as end_path,\n    TO_CHAR((duration_min * INTERVAL '1 minute'), 'HH24:MI') as duration_str,\n    drives.id as drive_id,\n    -- Columns\n    start_date,\n    COALESCE(start_geofence.name, CONCAT_WS(', ', COALESCE(start_address.name, nullif(CONCAT_WS(' ', start_address.road, start_address.house_number), '')), COALESCE(start_address.city, start_address.neighbourhood))) AS start_address,\n    COALESCE(end_geofence.name, CONCAT_WS(', ', COALESCE(end_address.name, nullif(CONCAT_WS(' ', end_address.road, end_address.house_number), '')), COALESCE(end_address.city, end_address.neighbourhood))) AS end_address,\n    duration_min,\n    distance,\n    start_position.usable_battery_level as start_usable_battery_level,\n    start_position.battery_level as start_battery_level,\n    end_position.usable_battery_level as end_usable_battery_level,\n    end_position.battery_level as end_battery_level,\n    start_position.battery_level != start_position.usable_battery_level OR end_position.battery_level != end_position.usable_battery_level  as reduced_range,\n    duration_min > 1 AND distance > 1 AND ( \n      start_position.usable_battery_level IS NULL OR end_position.usable_battery_level IS NULL\tOR\n      (end_position.battery_level - end_position.usable_battery_level) = 0 \n    ) as is_sufficiently_precise,\n    start_${preferred_range}_range_km - end_${preferred_range}_range_km as range_diff,\n    car.efficiency as car_efficiency,\n    outside_temp_avg,\n    distance / NULLIF(duration_min, 0) * 60 AS avg_speed\n  FROM drives\n  LEFT JOIN addresses start_address ON start_address_id = start_address.id\n  LEFT JOIN addresses end_address ON end_address_id = end_address.id\n  LEFT JOIN positions start_position ON start_position_id = start_position.id\n  LEFT JOIN positions end_position ON end_position_id = end_position.id\n  LEFT JOIN geofences start_geofence ON start_geofence_id = start_geofence.id\n  LEFT JOIN geofences end_geofence ON end_geofence_id = end_geofence.id\n  LEFT JOIN cars car ON car.id = drives.car_id\n  WHERE $__timeFilter(start_date) AND drives.car_id = $car_id\n  ORDER BY start_date DESC\n)\nSELECT\n    start_date_ts,\n    end_date_ts,\n    car_id,\n    start_path,\n    end_path,\n    duration_str,\n    drive_id,\n    -- Columns\n    start_date,\n    start_address,\n    end_address,\n    duration_min,\n    convert_km(distance::numeric, '$length_unit') AS distance_$length_unit,\n    start_battery_level as \"% Start\",\n    end_battery_level as \"% End\",\n    CASE WHEN is_sufficiently_precise THEN range_diff * car_efficiency / convert_km(distance::numeric, '$length_unit') * 1000\n    END AS consumption_kWh_$length_unit\nFROM data;",
+          "rawSql": "WITH data AS (\n  SELECT\n    floor(extract(epoch FROM start_date)) * 1000 AS start_date_ts,\n    ceil(extract(epoch FROM end_date)) * 1000 AS end_date_ts,\n    car.id as car_id,\n    CASE WHEN start_position.latitude IS NOT NULL THEN CONCAT('https://uri.amap.com/marker?position=', start_position.longitude, ',', start_position.latitude, '&name=', COALESCE(start_geofence.name, start_address.name, '起点'), '&coordinate=wgs84&callnative=0') ELSE NULL END as start_path,\n    CASE WHEN end_position.latitude IS NOT NULL THEN CONCAT('https://uri.amap.com/marker?position=', end_position.longitude, ',', end_position.latitude, '&name=', COALESCE(end_geofence.name, end_address.name, '终点'), '&coordinate=wgs84&callnative=0') ELSE NULL END as end_path,\n    TO_CHAR((duration_min * INTERVAL '1 minute'), 'HH24:MI') as duration_str,\n    drives.id as drive_id,\n    -- Columns\n    start_date,\n    COALESCE(start_geofence.name, CONCAT_WS(', ', COALESCE(start_address.name, nullif(CONCAT_WS(' ', start_address.road, start_address.house_number), '')), COALESCE(start_address.city, start_address.neighbourhood))) AS start_address,\n    COALESCE(end_geofence.name, CONCAT_WS(', ', COALESCE(end_address.name, nullif(CONCAT_WS(' ', end_address.road, end_address.house_number), '')), COALESCE(end_address.city, end_address.neighbourhood))) AS end_address,\n    duration_min,\n    distance,\n    start_position.usable_battery_level as start_usable_battery_level,\n    start_position.battery_level as start_battery_level,\n    end_position.usable_battery_level as end_usable_battery_level,\n    end_position.battery_level as end_battery_level,\n    start_position.battery_level != start_position.usable_battery_level OR end_position.battery_level != end_position.usable_battery_level  as reduced_range,\n    duration_min > 1 AND distance > 1 AND ( \n      start_position.usable_battery_level IS NULL OR end_position.usable_battery_level IS NULL\tOR\n      (end_position.battery_level - end_position.usable_battery_level) = 0 \n    ) as is_sufficiently_precise,\n    start_${preferred_range}_range_km - end_${preferred_range}_range_km as range_diff,\n    car.efficiency as car_efficiency,\n    outside_temp_avg,\n    distance / NULLIF(duration_min, 0) * 60 AS avg_speed\n  FROM drives\n  LEFT JOIN addresses start_address ON start_address_id = start_address.id\n  LEFT JOIN addresses end_address ON end_address_id = end_address.id\n  LEFT JOIN positions start_position ON start_position_id = start_position.id\n  LEFT JOIN positions end_position ON end_position_id = end_position.id\n  LEFT JOIN geofences start_geofence ON start_geofence_id = start_geofence.id\n  LEFT JOIN geofences end_geofence ON end_geofence_id = end_geofence.id\n  LEFT JOIN cars car ON car.id = drives.car_id\n  WHERE $__timeFilter(start_date) AND drives.car_id = $car_id\n  ORDER BY start_date DESC\n)\nSELECT\n    start_date_ts,\n    end_date_ts,\n    car_id,\n    start_path,\n    end_path,\n    duration_str,\n    drive_id,\n    -- Columns\n    start_date,\n    start_address,\n    end_address,\n    duration_min,\n    convert_km(distance::numeric, '$length_unit') AS distance_$length_unit,\n    start_battery_level as \"% Start\",\n    end_battery_level as \"% End\",\n    CASE WHEN is_sufficiently_precise THEN range_diff * car_efficiency / convert_km(distance::numeric, '$length_unit') * 1000\n    END AS consumption_kWh_$length_unit\nFROM data;",
           "refId": "A",
           "sql": {
             "columns": [
@@ -1856,7 +1865,7 @@
           }
         }
       ],
-      "title": "Drives",
+      "title": "行程记录",
       "type": "table"
     },
     {
@@ -1906,7 +1915,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Date"
+                "value": "开始时间"
               },
               {
                 "id": "unit",
@@ -2004,7 +2013,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Duration"
+                "value": "时长"
               },
               {
                 "id": "unit",
@@ -2028,7 +2037,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Cost"
+                "value": "费用"
               },
               {
                 "id": "unit",
@@ -2086,21 +2095,21 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Location"
+                "value": "地点"
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 200
               },
               {
                 "id": "links",
                 "value": [
                   {
-                    "targetBlank": false,
-                    "title": "Create or edit geo-fence",
-                    "url": "${base_url:raw}/geo-fences/${__data.fields.path}"
+                    "targetBlank": true,
+                    "title": "高德地图查看充电地点",
+                    "url": "${__data.fields.path:raw}"
                   }
                 ]
-              },
-              {
-                "id": "custom.minWidth",
-                "value": 200
               }
             ]
           },
@@ -2136,7 +2145,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Ø Power"
+                "value": "平均功率"
               },
               {
                 "id": "unit",
@@ -2222,7 +2231,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Energy used"
+                "value": "消耗电量"
               },
               {
                 "id": "decimals",
@@ -2296,7 +2305,7 @@
           }
         }
       ],
-      "title": "Charges",
+      "title": "充电记录",
       "transformations": [
         {
           "id": "merge",
@@ -2417,7 +2426,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Range (ideal)"
+                "value": "理想续航"
               }
             ]
           },
@@ -2429,7 +2438,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Range (rated)"
+                "value": "额定续航"
               }
             ]
           }
@@ -2496,7 +2505,7 @@
           }
         }
       ],
-      "title": "Battery Level & Range",
+      "title": "电池电量与续航",
       "type": "timeseries"
     },
     {
@@ -2592,7 +2601,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Elevation"
+                "value": "海拔"
               },
               {
                 "id": "color",
@@ -2666,7 +2675,7 @@
           }
         }
       ],
-      "title": "Elevation",
+      "title": "海拔",
       "type": "timeseries"
     }
   ],
@@ -2687,7 +2696,7 @@
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
         "hide": 2,
         "includeAll": true,
-        "label": "Car",
+        "label": "车辆",
         "name": "car_id",
         "options": [],
         "query": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
@@ -2808,7 +2817,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Trip",
+  "title": "旅行统计",
   "weekStart": "",
   "version": 1,
   "uid": "FkUpJpQZk"

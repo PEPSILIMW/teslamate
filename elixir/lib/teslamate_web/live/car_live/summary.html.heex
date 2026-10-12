@@ -123,11 +123,12 @@
           </span>
         <% end %>
         <%= unless is_nil(@summary.latitude) or is_nil(@summary.longitude) do %>
-          <%= link to: "https://www.google.com/maps?q=#{@summary.latitude},#{@summary.longitude}",
+          <% {glat, glng} = TeslaMate.Locations.Coordinate.wgs84_to_gcj02(@summary.latitude, @summary.longitude) %>
+          <%= link to: "https://uri.amap.com/marker?position=#{glng},#{glat}&name=#{URI.encode_www_form(display_name)}",
                   target: "_blank",
                   rel: "noopener noreferrer",
                   class: "icon has-text-inherit has-tooltip-top has-tooltip-left-mobile",
-                  data: [tooltip: gettext("View car location on Google Maps")] do %>
+                  data: [tooltip: gettext("View car location on Amap")] do %>
             <span class="mdi mdi-map-marker"></span>
           <% end %>
         <% end %>

@@ -117,7 +117,7 @@
           }
         }
       ],
-      "title": "Mileage",
+      "title": "里程统计",
       "type": "stat"
     },
     {
@@ -226,7 +226,7 @@
           }
         }
       ],
-      "title": "Stats",
+      "title": "统计",
       "type": "stat"
     },
     {
@@ -335,7 +335,7 @@
           }
         }
       ],
-      "title": "Software",
+      "title": "软件",
       "type": "stat"
     },
     {
@@ -486,7 +486,7 @@
           }
         }
       ],
-      "title": "Incomplete Data",
+      "title": "不完整数据",
       "type": "stat"
     },
     {
@@ -578,7 +578,7 @@
       },
       "id": 34,
       "panels": [],
-      "title": "Database Information",
+      "title": "数据库信息",
       "type": "row"
     },
     {
@@ -1005,7 +1005,7 @@
           }
         }
       ],
-      "title": "Database Total Size",
+      "title": "数据库总容量",
       "type": "stat"
     },
     {
@@ -1169,7 +1169,7 @@
           }
         }
       ],
-      "title": "Timezone",
+      "title": "时区",
       "type": "stat"
     },
     {
@@ -1182,7 +1182,7 @@
       },
       "id": 44,
       "panels": [],
-      "title": "Statistics of SQL planning and execution",
+      "title": "SQL 规划与执行统计",
       "type": "row"
     },
     {
@@ -1676,7 +1676,7 @@
         },
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
         "includeAll": false,
-        "label": "Car",
+        "label": "车辆",
         "name": "car_id",
         "options": [],
         "query": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
@@ -1798,7 +1798,7 @@
     "refresh_intervals": []
   },
   "timezone": "browser",
-  "title": "Database Information",
+  "title": "数据库信息",
   "weekStart": "",
   "version": 1,
   "uid": "jchmDbInfo"

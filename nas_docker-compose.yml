@@ -1,0 +1,69 @@
+# TeslaMate 中文高德地图修正版 - NAS (Intel x86_64 / J4125) 专用部署配置
+services:
+  teslamate:
+    image: teslamate-zh:4.3.0
+    container_name: teslamate
+    restart: always
+    environment:
+      - ENCRYPTION_KEY=secretkey_replace_with_your_own # 加密 Tesla API Token 的密钥
+      - DATABASE_USER=teslamate
+      - DATABASE_PASS=password123 # 请设置安全的数据库密码
+      - DATABASE_NAME=teslamate
+      - DATABASE_HOST=database
+      - MQTT_HOST=mosquitto
+      - TZ=Asia/Shanghai
+      - AMAP_KEY= # 👈 在此填入高德开放平台申请的 Web服务类型 Key
+    ports:
+      - 4000:4000
+    volumes:
+      - ./import:/opt/app/import
+    cap_drop:
+      - all
+    depends_on:
+      - database
+      - mosquitto
+
+  database:
+    image: postgres:18-trixie
+    container_name: teslamate_db
+    restart: always
+    environment:
+      - POSTGRES_USER=teslamate
+      - POSTGRES_PASSWORD=password123 # 需与上方 DATABASE_PASS 一致
+      - POSTGRES_DB=teslamate
+      - TZ=Asia/Shanghai
+    volumes:
+      - ./data/db:/var/lib/postgresql/data
+      - ./init_gcj02.sql:/docker-entrypoint-initdb.d/init_gcj02.sql:ro # 自动初始化高德坐标纠偏函数
+
+  grafana:
+    image: teslamate-grafana-zh:4.3.0
+    container_name: teslamate_grafana
+    restart: always
+    environment:
+      - DATABASE_USER=teslamate
+      - DATABASE_PASS=password123 # 需与上方 DATABASE_PASS 一致
+      - DATABASE_NAME=teslamate
+      - DATABASE_HOST=database
+      - TZ=Asia/Shanghai
+      - GF_USERS_DEFAULT_LANGUAGE=zh-Hans # 强制简体中文
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin # 默认密码
+    ports:
+      - 3000:3000
+    volumes:
+      - ./data/grafana:/var/lib/grafana
+    depends_on:
+      - database
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: teslamate_mosquitto
+    restart: always
+    ports:
+      - 1883:1883 # 供标准 MQTT TCP 客户端连接 (TeslaPad 原生客户端等)
+      - 9002:9002 # 供 TeslaPad 网页端/H5 通过 WebSocket 实时获取车况与定位
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./data/mosquitto/data:/mosquitto/data
+

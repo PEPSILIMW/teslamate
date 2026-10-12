@@ -126,6 +126,7 @@ export const ConfirmGeoFenceDeletion = {
 import {
   Map as M,
   TileLayer,
+  LayerGroup,
   LatLng,
   Control,
   Marker,
@@ -134,6 +135,8 @@ import {
   CircleMarker,
   SVG,
 } from "leaflet";
+
+import { wgs84togcj02, gcj02towgs84 } from "./coordtransform";
 
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
@@ -207,18 +210,23 @@ function createMap(opts) {
   });
 
   const { url, options } = opts.tileLayer;
-  const osm = new TileLayer(url, options);
+  const amapLayer = new TileLayer(url, options);
 
   if (opts.enableHybridLayer) {
-    const hybrid = new TileLayer(
-      "http://{s}.google.com/vt/lyrs=s,h&x={x}&y={y}&z={z}",
-      { maxZoom: 20, subdomains: ["mt0", "mt1", "mt2", "mt3"] },
+    const satellite = new TileLayer(
+      "https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}",
+      { maxZoom: 18, minZoom: 3, subdomains: ["1", "2", "3", "4"] },
     );
+    const roadNet = new TileLayer(
+      "https://webst0{s}.is.autonavi.com/appmaptile?style=8&x={x}&y={y}&z={z}",
+      { maxZoom: 18, minZoom: 3, subdomains: ["1", "2", "3", "4"] },
+    );
+    const hybrid = new LayerGroup([satellite, roadNet]);
 
-    new Control.Layers({ OSM: osm, Hybrid: hybrid }).addTo(map);
+    new Control.Layers({ 高德地图: amapLayer, 高德卫星: hybrid }).addTo(map);
   }
 
-  map.addLayer(osm);
+  map.addLayer(amapLayer);
 
   return map;
 }
@@ -248,7 +256,8 @@ export const SimpleMap = {
     this.map = map;
 
     const isArrow = this.el.dataset.marker === "arrow";
-    const [lat, lng, heading] = $position.value.split(",");
+    const [rawLat, rawLng, heading] = $position.value.split(",");
+    const [lat, lng] = wgs84togcj02(rawLat, rawLng);
 
     const marker = isArrow
       ? new DirectionArrow([lat, lng], heading)
@@ -343,7 +352,8 @@ export const SimpleMap = {
 
     if (isArrow) {
       const setView = () => {
-        const [lat, lng, heading] = $position.value.split(",");
+        const [rawLat, rawLng, heading] = $position.value.split(",");
+        const [lat, lng] = wgs84togcj02(rawLat, rawLng);
         marker.setHeading(heading);
         marker.setLatLng([lat, lng]);
         map.setView([lat, lng], map.getZoom());
@@ -401,7 +411,8 @@ export const Map = {
     const $latitude = geoFence("latitude");
     const $longitude = geoFence("longitude");
 
-    const location = new LatLng($latitude.value, $longitude.value);
+    const [gcjLat, gcjLng] = wgs84togcj02($latitude.value, $longitude.value);
+    const location = new LatLng(gcjLat, gcjLng);
 
     const controlOpts = {
       position: "topleft",
@@ -434,10 +445,11 @@ export const Map = {
       .on("pm:edit", (e) => {
         const { lat, lng } = e.target.getLatLng();
         const radius = Math.round(e.target.getRadius());
+        const [wgsLat, wgsLng] = gcj02towgs84(lat, lng);
 
         $radius.value = radius;
-        $latitude.value = lat;
-        $longitude.value = lng;
+        $latitude.value = wgsLat;
+        $longitude.value = wgsLng;
 
         const mBox = map.getBounds();
         const cBox = circle.getBounds();
@@ -466,8 +478,9 @@ export const Map = {
         map.pm.enableGlobalEditMode();
 
         const { lat, lng } = center;
-        $latitude.value = lat;
-        $longitude.value = lng;
+        const [wgsLat, wgsLng] = gcj02towgs84(lat, lng);
+        $latitude.value = wgsLat;
+        $longitude.value = wgsLng;
       })
       .addTo(map);
 

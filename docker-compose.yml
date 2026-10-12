@@ -1,0 +1,63 @@
+services:
+  teslamate:
+    build: .
+    image: teslamate-zh:latest
+    restart: always
+    environment:
+      - ENCRYPTION_KEY=secretkey # 用于加密 Tesla API Token，建议替换为复杂随机字符串
+      - DATABASE_USER=teslamate
+      - DATABASE_PASS=password # 请设置安全的数据库密码
+      - DATABASE_NAME=teslamate
+      - DATABASE_HOST=database
+      - MQTT_HOST=mosquitto
+      - TZ=Asia/Shanghai # 设置中国标准时区
+      - AMAP_KEY= # 在此填写您申请的高德地图 Web服务类型 Key
+    ports:
+      - 4000:4000
+    volumes:
+      - ./import:/opt/app/import
+    cap_drop:
+      - all
+
+  database:
+    image: postgres:17-alpine
+    restart: always
+    environment:
+      - POSTGRES_USER=teslamate
+      - POSTGRES_PASSWORD=password # 需与上方 DATABASE_PASS 一致
+      - POSTGRES_DB=teslamate
+      - TZ=Asia/Shanghai
+    volumes:
+      - teslamate-db:/var/lib/postgresql/data
+
+  grafana:
+    build: ./grafana
+    image: teslamate-grafana-zh:latest
+    restart: always
+    environment:
+      - DATABASE_USER=teslamate
+      - DATABASE_PASS=password # 需与上方 DATABASE_PASS 一致
+      - DATABASE_NAME=teslamate
+      - DATABASE_HOST=database
+      - TZ=Asia/Shanghai
+      - GF_USERS_DEFAULT_LANGUAGE=zh-Hans # 默认简体中文
+    ports:
+      - 3000:3000
+    volumes:
+      - teslamate-grafana-data:/var/lib/grafana
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: always
+    ports:
+      - 1883:1883 # 供标准 MQTT TCP 客户端连接
+      - 9002:9002 # 供 TeslaPad 网页端/H5 通过 WebSocket 实时获取车况与定位
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+
+volumes:
+  teslamate-db:
+  teslamate-grafana-data:
+  mosquitto-conf:
+  mosquitto-data:

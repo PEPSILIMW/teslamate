@@ -128,7 +128,7 @@
           }
         }
       ],
-      "title": "Updates",
+      "title": "软件更新",
       "type": "stat"
     },
     {
@@ -208,7 +208,7 @@
           }
         }
       ],
-      "title": "Median time between updates",
+      "title": "更新间隔中位数",
       "type": "stat"
     },
     {
@@ -257,7 +257,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Date"
+                "value": "日期"
               },
               {
                 "id": "unit",
@@ -277,7 +277,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Duration"
+                "value": "时长"
               },
               {
                 "id": "unit",
@@ -309,7 +309,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Installed Version"
+                "value": "已安装版本"
               },
               {
                 "id": "custom.align",
@@ -351,7 +351,7 @@
               },
               {
                 "id": "displayName",
-                "value": "# of Charges"
+                "value": "充电次数"
               }
             ]
           },
@@ -501,7 +501,7 @@
           }
         }
       ],
-      "title": "Updates",
+      "title": "软件更新",
       "type": "table"
     }
   ],
@@ -522,7 +522,7 @@
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
         "hide": 2,
         "includeAll": true,
-        "label": "Car",
+        "label": "车辆",
         "name": "car_id",
         "options": [],
         "query": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
@@ -602,7 +602,7 @@
     ]
   },
   "timezone": "browser",
-  "title": "Updates",
+  "title": "软件更新",
   "weekStart": "",
   "version": 1,
   "uid": "IiC07mgWz"

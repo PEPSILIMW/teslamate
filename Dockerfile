@@ -1,24 +1,39 @@
+FROM node:22-slim AS nodejs
+
 FROM elixir:1.20.3-otp-29 AS builder
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-RUN apt-get update \
-    && apt-get install -y ca-certificates curl gnupg brotli \
-    && mkdir -p /etc/apt/keyrings \
-    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
-     | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
-    && NODE_MAJOR=22 \
-    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_$NODE_MAJOR.x nodistro main" \
-     | tee /etc/apt/sources.list.d/nodesource.list \
-    && apt-get update \
-    && apt-get install nodejs -y \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+# 使用中科大/清华 Debian 源加速 apt
+RUN echo "Types: deb" > /etc/apt/sources.list.d/debian.sources && \
+    echo "URIs: http://mirrors.ustc.edu.cn/debian" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Suites: trixie trixie-updates" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Components: main" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Types: deb" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "URIs: http://mirrors.ustc.edu.cn/debian-security" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Suites: trixie-security" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Components: main" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg" >> /etc/apt/sources.list.d/debian.sources && \
+    rm -f /etc/apt/sources.list && \
+    apt-get update && \
+    apt-get install -y ca-certificates brotli curl git && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# 从 node 镜像直接复制 Node.js 和 npm，免去外网 nodesource 下载风险
+COPY --from=nodejs /usr/local/bin/node /usr/local/bin/node
+COPY --from=nodejs /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
+    ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 RUN mix local.rebar --force && \
     mix local.hex --force
 
-ENV MIX_ENV=prod
+ENV MIX_ENV=prod \
+    HEX_CDN="https://hexpm.upyun.com"
+
 WORKDIR /opt/app/elixir
 
 COPY elixir/mix.exs elixir/mix.lock ./
@@ -29,7 +44,8 @@ COPY elixir/config/config.exs config/config.exs
 RUN mix deps.compile
 
 COPY elixir/assets/package.json elixir/assets/package-lock.json ./assets/
-RUN npm ci --prefix ./assets --progress=false --no-audit --loglevel=error
+RUN npm config set registry https://registry.npmmirror.com && \
+    npm ci --prefix ./assets --progress=false --no-audit --loglevel=error
 
 COPY elixir/assets assets
 COPY elixir/priv/static priv/static
@@ -60,7 +76,19 @@ ENV LANG=C.UTF-8 \
 
 WORKDIR $HOME
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN echo "Types: deb" > /etc/apt/sources.list.d/debian.sources && \
+    echo "URIs: http://mirrors.ustc.edu.cn/debian" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Suites: trixie trixie-updates" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Components: main" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Types: deb" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "URIs: http://mirrors.ustc.edu.cn/debian-security" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Suites: trixie-security" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Components: main" >> /etc/apt/sources.list.d/debian.sources && \
+    echo "Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg" >> /etc/apt/sources.list.d/debian.sources && \
+    rm -f /etc/apt/sources.list && \
+    apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
         libodbc2 \
         libsctp1 \
@@ -74,10 +102,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && useradd  --uid 10000 --system --gid nonroot --home-dir /home/nonroot --shell /sbin/nologin nonroot \
     && chown -R nonroot:nonroot .
 
-COPY --from=builder /opt/legal/ /usr/share/doc/teslamate/
+COPY entrypoint.sh /
+RUN sed -i 's/\r$//' /entrypoint.sh && \
+    chmod 555 /entrypoint.sh && \
+    chown nonroot:nonroot /entrypoint.sh
 
 USER nonroot:nonroot
-COPY --chown=nonroot:nonroot --chmod=555 entrypoint.sh /
 COPY --from=builder --chown=nonroot:nonroot --chmod=555 /opt/built .
 RUN mkdir $SRTM_CACHE
 

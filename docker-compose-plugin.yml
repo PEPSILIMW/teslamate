@@ -1,0 +1,107 @@
+# ==============================================================================
+# TeslaMate + Grafana 官方原版 + 中文高德地图插件 (teslamate-zh-plugin)
+# 特点：TeslaMate & Grafana 100% 使用官方官方原版镜像，支持一键无缝升级！
+# ==============================================================================
+
+services:
+  # 🧩 中文高德地图插件（代理网关 + 前端高德纠偏注入 + 逆地理网关 + 仪表盘供给）
+  teslamate-zh-plugin:
+    image: teslamate-zh-plugin:latest
+    container_name: teslamate_zh_plugin
+    restart: always
+    environment:
+      - TESLAMATE_UPSTREAM=http://teslamate:4000 # 官方 TeslaMate 内网地址
+      - DATABASE_USER=teslamate
+      - DATABASE_PASS=password123
+      - DATABASE_NAME=teslamate
+      - DATABASE_HOST=database
+      - AMAP_KEY= # 👈 在此填写高德开放平台申请的 Web服务类型 Key
+    ports:
+      - 4000:4000 # 对外提供中文高德版 TeslaMate 控制台
+    volumes:
+      - shared-dashboards:/dashboards_out # 自动输出 主仪表盘
+      - shared-dashboards-internal:/dashboards_internal_out # 自动输出 详情仪表盘
+      - shared-dashboards-reports:/dashboards_reports_out # 自动输出 报表仪表盘
+    depends_on:
+      - teslamate
+      - database
+
+  # 🚗 TeslaMate 官方原版镜像（无需自行编译，随时 docker pull 升级）
+  teslamate:
+    image: teslamate/teslamate:latest
+    container_name: teslamate
+    restart: always
+    environment:
+      - ENCRYPTION_KEY=secretkey_replace_with_your_own # 用于加密 Tesla API Token
+      - DATABASE_USER=teslamate
+      - DATABASE_PASS=password123 # 数据库密码
+      - DATABASE_NAME=teslamate
+      - DATABASE_HOST=database
+      - MQTT_HOST=mosquitto
+      - TZ=Asia/Shanghai
+    volumes:
+      - ./import:/opt/app/import
+    cap_drop:
+      - all
+    depends_on:
+      - database
+      - mosquitto
+
+  # 📊 Grafana 官方原版镜像（自动加载插件提供的 24 套中文高德仪表盘）
+  grafana:
+    image: teslamate/grafana:latest
+    container_name: teslamate_grafana
+    restart: always
+    environment:
+      - DATABASE_USER=teslamate
+      - DATABASE_PASS=password123
+      - DATABASE_NAME=teslamate
+      - DATABASE_HOST=database
+      - TZ=Asia/Shanghai
+      - GF_USERS_DEFAULT_LANGUAGE=zh-Hans # 强制原生界面简体中文
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin # 默认密码，首次登录可修改
+    ports:
+      - 3000:3000
+    volumes:
+      - teslamate-grafana-data:/var/lib/grafana
+      - shared-dashboards:/dashboards:ro # 挂载插件输出的中文主仪表盘
+      - shared-dashboards-internal:/dashboards_internal:ro # 挂载插件输出的中文详情仪表盘
+      - shared-dashboards-reports:/dashboards_reports:ro # 挂载插件输出的中文报表仪表盘
+    depends_on:
+      - database
+      - teslamate-zh-plugin
+
+  # 🐘 PostgreSQL 官方数据库
+  database:
+    image: postgres:18-trixie
+    container_name: teslamate_db
+    restart: always
+    environment:
+      - POSTGRES_USER=teslamate
+      - POSTGRES_PASSWORD=password123
+      - POSTGRES_DB=teslamate
+      - TZ=Asia/Shanghai
+    volumes:
+      - teslamate-db:/var/lib/postgresql/data
+
+  # 📡 Mosquitto 官方 MQTT (开启 TCP 1883 与 WebSocket 9002 实时数据通道)
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: teslamate_mosquitto
+    restart: always
+    ports:
+      - 1883:1883 # 供标准 MQTT TCP 客户端连接
+      - 9002:9002 # 供 TeslaPad 网页端/H5 通过 WebSocket 实时获取车况与定位
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+
+volumes:
+  teslamate-db:
+  teslamate-grafana-data:
+  mosquitto-conf:
+  mosquitto-data:
+  shared-dashboards:
+  shared-dashboards-internal:
+  shared-dashboards-reports:

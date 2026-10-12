@@ -49,7 +49,7 @@
       },
       "id": 100,
       "panels": [],
-      "title": "Overview",
+      "title": "总览",
       "type": "row"
     },
     {
@@ -146,7 +146,7 @@
           }
         }
       ],
-      "title": "Outside (range)",
+      "title": "室外温度 (所选范围)",
       "type": "stat"
     },
     {
@@ -223,7 +223,7 @@
           "refId": "A"
         }
       ],
-      "title": "Inside (range)",
+      "title": "车内温度 (所选范围)",
       "type": "stat"
     },
     {
@@ -236,7 +236,7 @@
       },
       "id": 101,
       "panels": [],
-      "title": "Temperature History",
+      "title": "历史温度记录",
       "type": "row"
     },
     {
@@ -413,7 +413,7 @@
           "refId": "A"
         }
       ],
-      "title": "Inside & Outside Temperature",
+      "title": "车内与车外温度",
       "type": "timeseries"
     },
     {
@@ -520,7 +520,7 @@
           "refId": "A"
         }
       ],
-      "title": "Outside Temperature During Charging",
+      "title": "充电时室外温度",
       "type": "timeseries"
     },
     {
@@ -533,7 +533,7 @@
       },
       "id": 102,
       "panels": [],
-      "title": "Daily Ambient Envelope",
+      "title": "每日环境温度区间",
       "type": "row"
     },
     {
@@ -685,7 +685,7 @@
           "refId": "A"
         }
       ],
-      "title": "Daily Outside Temperature (min/max, p15–p85)",
+      "title": "每日室外温度 (最低/最高, p15–p85)",
       "type": "candlestick"
     }
   ],
@@ -705,7 +705,7 @@
         },
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
         "includeAll": false,
-        "label": "Car",
+        "label": "车辆",
         "name": "car_id",
         "options": [],
         "query": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
@@ -757,7 +757,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Temperatures",
+  "title": "温度记录",
   "weekStart": "",
   "version": 2,
   "uid": "teslamate-temperatures"

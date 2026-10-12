@@ -110,7 +110,8 @@ defmodule Util do
 end
 
 config :teslamate,
-  default_geofence: System.get_env("DEFAULT_GEOFENCE")
+  default_geofence: System.get_env("DEFAULT_GEOFENCE"),
+  amap_key: System.get_env("AMAP_KEY") || System.get_env("AMAP_REST_KEY")
 
 case System.get_env("DATABASE_SOCKET_DIR") do
   nil ->

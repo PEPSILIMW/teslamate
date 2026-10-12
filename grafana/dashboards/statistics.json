@@ -297,7 +297,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Distance"
+                "value": "行驶距离"
               },
               {
                 "id": "custom.minWidth",
@@ -359,7 +359,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Distance"
+                "value": "行驶距离"
               },
               {
                 "id": "unit",
@@ -387,7 +387,7 @@
               },
               {
                 "id": "displayName",
-                "value": "Ø Consumption (net)"
+                "value": "平均净能耗"
               }
             ]
           },
@@ -399,7 +399,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Ø Consumption (gross)"
+                "value": "平均总能耗"
               },
               {
                 "id": "unit",
@@ -419,7 +419,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Ø Consumption (net)"
+                "value": "平均净能耗"
               },
               {
                 "id": "unit",
@@ -439,7 +439,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "Ø Consumption (gross)"
+                "value": "平均总能耗"
               },
               {
                 "id": "unit",
@@ -1134,7 +1134,7 @@
         "definition": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
         "hide": 2,
         "includeAll": true,
-        "label": "Car",
+        "label": "车辆",
         "name": "car_id",
         "options": [],
         "query": "SELECT\n    id as __value,\n    CASE WHEN COUNT(id) OVER (PARTITION BY name) > 1 AND name IS NOT NULL THEN CONCAT(name, ' - ', RIGHT(vin, 6)) ELSE COALESCE(name, CONCAT('VIN ', vin)) end as __text \nFROM cars\nORDER BY display_priority ASC, name ASC, vin ASC;",
@@ -1185,7 +1185,7 @@
           "value": "month"
         },
         "includeAll": false,
-        "label": "Period",
+        "label": "周期",
         "name": "period",
         "options": [],
         "query": "day,week,month,year,total",
@@ -1248,7 +1248,7 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "Statistics",
+  "title": "统计总览",
   "weekStart": "",
   "version": 1,
   "uid": "1EZnXszMk"
