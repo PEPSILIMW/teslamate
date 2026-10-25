@@ -1501,5 +1501,6 @@
   "title": "足迹",
   "weekStart": "",
   "version": 2,
-  "uid": "RG_DxSmgk"
+  "uid": "RG_DxSmgk",
+  "refresh": "1m"
 }

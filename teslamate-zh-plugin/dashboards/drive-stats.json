@@ -1459,7 +1459,7 @@
     }
   ],
   "preload": false,
-  "refresh": false,
+  "refresh": "1m",
   "schemaVersion": 42,
   "tags": [
     "tesla"

@@ -174,6 +174,116 @@ async def get_patch_js():
     patch_path = os.path.join(os.path.dirname(__file__), "static", "patch.js")
     return FileResponse(patch_path, media_type="application/javascript")
 
+def score_amap_poi(name: str, poi_type: str = "") -> int:
+    name = str(name or "")
+    poi_type = str(poi_type or "")
+
+    # 1. 住宅综合体名称 (100分)
+    if (
+        "商务住宅;住宅区" in poi_type
+        or "居住区" in poi_type
+        or any(k in name for k in ["理想之地", "万科", "金地", "保利", "中海", "华润", "绿城", "世茂", "龙湖", "大悦城"])
+    ):
+        if any(k in name for k in ["小区", "弄", "苑", "坊", "里", "家园", "公寓", "新村", "花园", "别墅"]):
+            return 90
+        return 100
+
+    # 2. 住宅小区名称 (90分)
+    if (
+        "住宅小区" in poi_type
+        or any(k in name for k in ["小区", "弄", "苑", "坊", "里", "家园", "公寓", "新村", "花园", "别墅"])
+    ):
+        return 90
+
+    # 3. 商务楼栋 / 单位名称 / 高校全称 (85分/80分)
+    if (
+        (any(k in name for k in ["大学", "学院"]) and any(k in name for k in ["校区", "分校"]))
+        or ("高等院校" in poi_type and not any(k in name for k in ["门", "路", "公厕", "停车场"]))
+    ):
+        return 85
+
+    if (
+        any(k in poi_type for k in ["学校", "高等院校", "科研机构", "政府机构", "社会团体", "公司企业", "商务楼宇", "楼宇"])
+        or any(k in name for k in ["大学", "学院", "学校", "校区", "大厦", "大楼", "中心", "集团", "公司", "医院", "所", "局", "院", "馆", "总部"])
+    ):
+        return 80
+
+    # 4. 商业综合体名称 (70分)
+    if (
+        any(k in poi_type for k in ["商场", "购物中心", "商业街"])
+        or any(k in name for k in ["印象城", "MEGA", "万达", "荟聚", "恒隆", "万象城", "百联", "天街", "广场", "天地", "奥特莱斯", "购物中心", "商厦", "百货"])
+    ):
+        return 70
+
+    # 5. 交通站点名称 (60分)
+    if (
+        any(k in poi_type for k in ["地铁站", "火车站", "机场", "公交车站"])
+        or any(k in name for k in ["地铁站", "火车站", "航站楼", "客运站", "高铁站", "站"])
+    ):
+        return 60
+
+    # 6. 景区 / 地标名称 (50分)
+    if (
+        any(k in poi_type for k in ["风景名胜", "公园广场", "旅游景点"])
+        or any(k in name for k in ["度假区", "景区", "公园", "游乐园", "影视城", "迪士尼", "古镇", "博物馆", "纪念馆"])
+    ):
+        return 50
+
+    return 30
+
+def select_best_name_from_regeo(regeo: dict) -> str:
+    if not isinstance(regeo, dict):
+        return ""
+    comp = regeo.get("addressComponent", {}) if isinstance(regeo.get("addressComponent"), dict) else {}
+    pois = regeo.get("pois", []) if isinstance(regeo.get("pois"), list) else []
+    aois = regeo.get("aois", []) if isinstance(regeo.get("aois"), list) else []
+
+    candidates = []
+
+    for aoi in aois:
+        if isinstance(aoi, dict) and aoi.get("name"):
+            name = str(aoi["name"]).strip()
+            if name:
+                candidates.append((score_amap_poi(name, aoi.get("type", "")), name))
+
+    for poi in pois:
+        if isinstance(poi, dict) and poi.get("name"):
+            name = str(poi["name"]).strip()
+            if name:
+                candidates.append((score_amap_poi(name, poi.get("type", "")), name))
+
+    neighborhood = comp.get("neighborhood")
+    if isinstance(neighborhood, dict) and neighborhood.get("name"):
+        nb_name = str(neighborhood["name"]).strip()
+        if nb_name:
+            candidates.append((score_amap_poi(nb_name, "住宅小区"), nb_name))
+    elif isinstance(neighborhood, str) and neighborhood.strip():
+        candidates.append((score_amap_poi(neighborhood.strip(), "住宅小区"), neighborhood.strip()))
+
+    building = comp.get("building")
+    if isinstance(building, dict) and building.get("name"):
+        b_name = str(building["name"]).strip()
+        if b_name:
+            candidates.append((score_amap_poi(b_name, "商务楼宇"), b_name))
+    elif isinstance(building, str) and building.strip():
+        candidates.append((score_amap_poi(building.strip(), "商务楼宇"), building.strip()))
+
+    if candidates:
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        return candidates[0][1]
+
+    street_num = comp.get("streetNumber", {}) if isinstance(comp.get("streetNumber"), dict) else {}
+    road = street_num.get("street") if isinstance(street_num, dict) else ""
+    house_num = street_num.get("number") if isinstance(street_num, dict) else ""
+    if road:
+        return f"{road}{house_num}" if house_num else road
+
+    township = comp.get("township")
+    if township and isinstance(township, str) and township.strip():
+        return township.strip()
+
+    return regeo.get("formatted_address") or "未知位置"
+
 # --- 3. Nominatim 逆地理编码服务适配器 (Mock OSM Nominatim -> 高德地图) ---
 @app.get("/reverse")
 @app.get("/nominatim/reverse")
@@ -191,18 +301,24 @@ async def mock_nominatim_reverse(lat: Optional[float] = None, lon: Optional[floa
                     if data.get("status") == "1" and "regeocode" in data:
                         regeo = data["regeocode"]
                         comp = regeo.get("addressComponent", {})
-                        pois = regeo.get("pois", [])
                         
-                        name = (pois[0]["name"] if pois else "") or comp.get("neighborhood", {}).get("name") or comp.get("building", {}).get("name") or regeo.get("formatted_address")
+                        name = select_best_name_from_regeo(regeo)
+                        
                         street_num = comp.get("streetNumber", {})
                         road = street_num.get("street") if isinstance(street_num, dict) else ""
                         house_number = street_num.get("number") if isinstance(street_num, dict) else ""
                         
+                        district = comp.get("district")
                         city = comp.get("city")
                         province = comp.get("province", "")
-                        if not isinstance(city, str) or not city:
-                            city = province
                         
+                        city_display = (
+                            district.strip() if (district and isinstance(district, str) and district.strip())
+                            else (city.strip() if (city and isinstance(city, str) and city.strip())
+                            else (province.strip() if (province and isinstance(province, str) and province.strip()) else "中国"))
+                        )
+                        
+                        display_name = f"{name}, {city_display}" if name else regeo.get("formatted_address")
                         osm_id = abs(hash((round(lat, 4), round(lon, 4), regeo.get("formatted_address")))) % (10**9)
                         
                         nominatim_format = {
@@ -212,14 +328,16 @@ async def mock_nominatim_reverse(lat: Optional[float] = None, lon: Optional[floa
                             "osm_id": osm_id,
                             "lat": str(lat),
                             "lon": str(lon),
-                            "display_name": regeo.get("formatted_address"),
+                            "display_name": display_name,
                             "name": name,
                             "address": {
                                 "road": road,
                                 "house_number": house_number,
                                 "suburb": comp.get("township"),
-                                "city_district": comp.get("district"),
-                                "city": city,
+                                "city_district": district,
+                                "district": district,
+                                "county": district,
+                                "city": city_display,
                                 "state": province,
                                 "postcode": comp.get("adcode"),
                                 "country": comp.get("country") or "中国",

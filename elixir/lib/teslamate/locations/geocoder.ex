@@ -118,18 +118,6 @@ defmodule TeslaMate.Locations.Geocoder do
     comp = Map.get(regeo, "addressComponent", %{})
     formatted_address = Map.get(regeo, "formatted_address")
 
-    first_aoi =
-      case Map.get(regeo, "aois") do
-        [first | _] when is_map(first) -> first
-        _ -> nil
-      end
-
-    first_poi =
-      case Map.get(regeo, "pois") do
-        [first | _] when is_map(first) -> first
-        _ -> nil
-      end
-
     street_number = Map.get(comp, "streetNumber", %{})
 
     road =
@@ -144,18 +132,36 @@ defmodule TeslaMate.Locations.Geocoder do
 
     township = Map.get(comp, "township")
 
+    # 严格按照显示地名逻辑依次匹配：
+    # 1. 住宅综合体名称 (100分)
+    # 2. 住宅小区名称 (90分)
+    # 3. 商务楼栋 / 单位名称 (80分)
+    # 4. 商业综合体名称 (70分)
+    # 5. 交通站点名称 (60分)
+    # 6. 景区/地标名称 (50分)
+    # 7. 道路名称 / 其他 (30分)
+    candidates =
+      []
+      |> collect_poi_candidates(Map.get(regeo, "aois", []))
+      |> collect_poi_candidates(Map.get(regeo, "pois", []))
+      |> maybe_add_comp_candidate(get_nested(comp, ["neighborhood", "name"]), 90)
+      |> maybe_add_comp_candidate(get_nested(comp, ["building", "name"]), 80)
+      |> Enum.sort_by(fn {score, _name} -> score end, :desc)
+
     name =
-      (first_aoi && Map.get(first_aoi, "name")) ||
-        (first_poi && Map.get(first_poi, "name")) ||
-        get_nested(comp, ["neighborhood", "name"]) ||
-        get_nested(comp, ["building", "name"]) ||
-        (road && if(house_number, do: "#{road}#{house_number}", else: road)) ||
-        (is_binary(township) && township != "" && township) ||
-        formatted_address
+      case candidates do
+        [{_score, best_name} | _] when is_binary(best_name) and best_name != "" -> best_name
+        _ ->
+          (road && if(house_number, do: "#{road}#{house_number}", else: road)) ||
+            (is_binary(township) && township != "" && township) ||
+            formatted_address
+      end
 
     neighbourhood =
-      (first_aoi && Map.get(first_aoi, "name")) ||
-        get_nested(comp, ["neighborhood", "name"]) || township
+      case candidates do
+        [{_score, best_name} | _] -> best_name
+        _ -> township
+      end
 
     province = Map.get(comp, "province")
 
@@ -292,6 +298,98 @@ defmodule TeslaMate.Locations.Geocoder do
   end
 
   defp get_nested(_not_map, _keys), do: nil
+
+  defp collect_poi_candidates(acc, items) when is_list(items) do
+    Enum.reduce(items, acc, fn item, inner_acc ->
+      name = Map.get(item, "name")
+      type = Map.get(item, "type", "")
+      if is_binary(name) and name != "" do
+        score = score_amap_poi(name, type)
+        [{score, name} | inner_acc]
+      else
+        inner_acc
+      end
+    end)
+  end
+
+  defp collect_poi_candidates(acc, _), do: acc
+
+  defp maybe_add_comp_candidate(acc, name, score) when is_binary(name) and name != "" do
+    [{score, name} | acc]
+  end
+
+  defp maybe_add_comp_candidate(acc, _, _), do: acc
+
+  # 1. 住宅综合体名称 (100分)
+  # 2. 住宅小区名称 (90分)
+  # 3. 商务楼栋 / 单位名称 (80分)
+  # 4. 商业综合体名称 (70分)
+  # 5. 交通站点名称 (60分)
+  # 6. 景区/地标名称 (50分)
+  # 7. 道路名称 / 其他 (30分)
+  defp score_amap_poi(name, type) do
+    cond do
+      # 1. 住宅综合体
+      String.contains?(type, "商务住宅;住宅区") or
+      String.contains?(type, "居住区") or
+      name_contains?(name, ["理想之地", "万科", "金地", "保利", "中海", "华润", "绿城", "世茂", "龙湖", "大悦城"]) ->
+        if name_contains?(name, ["小区", "弄", "苑", "坊", "里", "家园", "公寓", "新村", "花园", "别墅"]) do
+          90
+        else
+          100
+        end
+
+      # 2. 住宅小区
+      String.contains?(type, "住宅小区") or
+      name_contains?(name, ["小区", "弄", "苑", "坊", "里", "家园", "公寓", "新村", "花园", "别墅"]) ->
+        90
+
+      # 3. 商务楼栋 / 单位名称 / 高校全称
+      (name_contains?(name, ["大学", "学院"]) and name_contains?(name, ["校区", "分校"])) or
+      (String.contains?(type, "高等院校") and not name_contains?(name, ["门", "路", "公厕", "停车场"])) ->
+        85
+
+      String.contains?(type, "学校") or
+      String.contains?(type, "高等院校") or
+      String.contains?(type, "科研机构") or
+      String.contains?(type, "政府机构") or
+      String.contains?(type, "社会团体") or
+      String.contains?(type, "公司企业") or
+      String.contains?(type, "商务楼宇") or
+      String.contains?(type, "楼宇") or
+      name_contains?(name, ["大学", "学院", "学校", "校区", "大厦", "大楼", "中心", "集团", "公司", "医院", "所", "局", "院", "馆", "总部"]) ->
+        80
+
+      # 4. 商业综合体名称
+      String.contains?(type, "商场") or
+      String.contains?(type, "购物中心") or
+      String.contains?(type, "商业街") or
+      name_contains?(name, ["印象城", "MEGA", "万达", "荟聚", "恒隆", "万象城", "百联", "天街", "广场", "天地", "奥特莱斯", "购物中心", "商厦", "百货"]) ->
+        70
+
+      # 5. 交通站点名称
+      String.contains?(type, "地铁站") or
+      String.contains?(type, "火车站") or
+      String.contains?(type, "机场") or
+      String.contains?(type, "公交车站") or
+      name_contains?(name, ["地铁站", "火车站", "航站楼", "客运站", "高铁站", "站"]) ->
+        60
+
+      # 6. 景区 / 地标名称
+      String.contains?(type, "风景名胜") or
+      String.contains?(type, "公园广场") or
+      String.contains?(type, "旅游景点") or
+      name_contains?(name, ["度假区", "景区", "公园", "游乐园", "影视城", "迪士尼", "古镇", "博物馆", "纪念馆"]) ->
+        50
+
+      true ->
+        30
+    end
+  end
+
+  defp name_contains?(name, keywords) do
+    Enum.any?(keywords, &String.contains?(name, &1))
+  end
 
   defp log_level({:ok, %Tesla.Env{} = env}) when env.status >= 400, do: :warning
   defp log_level({:ok, %Tesla.Env{}}), do: :info
