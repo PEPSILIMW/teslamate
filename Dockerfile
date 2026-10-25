@@ -102,6 +102,8 @@ RUN echo "Types: deb" > /etc/apt/sources.list.d/debian.sources && \
     && useradd  --uid 10000 --system --gid nonroot --home-dir /home/nonroot --shell /sbin/nologin nonroot \
     && chown -R nonroot:nonroot .
 
+COPY --from=builder /opt/legal/ /usr/share/doc/teslamate/
+
 COPY entrypoint.sh /
 RUN sed -i 's/\r$//' /entrypoint.sh && \
     chmod 555 /entrypoint.sh && \

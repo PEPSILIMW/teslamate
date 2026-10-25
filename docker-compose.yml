@@ -31,7 +31,9 @@ services:
       - teslamate-db:/var/lib/postgresql/data
 
   grafana:
-    build: ./grafana
+    build:
+      context: .
+      dockerfile: grafana/Dockerfile
     image: teslamate-grafana-zh:latest
     restart: always
     environment:
