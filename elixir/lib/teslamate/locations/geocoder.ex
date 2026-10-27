@@ -146,21 +146,28 @@ defmodule TeslaMate.Locations.Geocoder do
       |> collect_poi_candidates(Map.get(regeo, "pois", []))
       |> maybe_add_comp_candidate(get_nested(comp, ["neighborhood", "name"]), 90)
       |> maybe_add_comp_candidate(get_nested(comp, ["building", "name"]), 80)
-      |> Enum.sort_by(fn {score, _name} -> score end, :desc)
+      |> Enum.sort_by(fn {score, _name, dist} -> {-score, dist} end)
+
+    # 过滤掉被降权的附属/误导 POI（score == 0），其余按"分数降序、距离升序"已排好序
+    non_obscure =
+      Enum.filter(candidates, fn
+        {score, name, _dist} when score > 0 and is_binary(name) and name != "" -> true
+        _ -> false
+      end)
 
     name =
-      case candidates do
-        [{_score, best_name} | _] when is_binary(best_name) and best_name != "" -> best_name
-        _ ->
+      case non_obscure do
+        [{_score, best_name, _dist} | _] -> best_name
+        [] ->
           (road && if(house_number, do: "#{road}#{house_number}", else: road)) ||
             (is_binary(township) && township != "" && township) ||
             formatted_address
       end
 
     neighbourhood =
-      case candidates do
-        [{_score, best_name} | _] -> best_name
-        _ -> township
+      case non_obscure do
+        [{_score, best_name, _dist} | _] -> best_name
+        [] -> township
       end
 
     province = Map.get(comp, "province")
@@ -303,9 +310,10 @@ defmodule TeslaMate.Locations.Geocoder do
     Enum.reduce(items, acc, fn item, inner_acc ->
       name = Map.get(item, "name")
       type = Map.get(item, "type", "")
+      distance = parse_distance(item["distance"])
       if is_binary(name) and name != "" do
         score = score_amap_poi(name, type)
-        [{score, name} | inner_acc]
+        [{score, name, distance} | inner_acc]
       else
         inner_acc
       end
@@ -315,7 +323,7 @@ defmodule TeslaMate.Locations.Geocoder do
   defp collect_poi_candidates(acc, _), do: acc
 
   defp maybe_add_comp_candidate(acc, name, score) when is_binary(name) and name != "" do
-    [{score, name} | acc]
+    [{score, name, 0} | acc]
   end
 
   defp maybe_add_comp_candidate(acc, _, _), do: acc
@@ -329,6 +337,8 @@ defmodule TeslaMate.Locations.Geocoder do
   # 7. 道路名称 / 其他 (30分)
   defp score_amap_poi(name, type) do
     cond do
+      # 0. 附属设施 / 易误导 POI：门卫、警卫室、岗亭、停车场、公厕、垃圾房等 → 直接归零，绝不选用
+      obscure_poi?(name, type) -> 0
       # 1. 住宅综合体
       String.contains?(type, "商务住宅;住宅区") or
       String.contains?(type, "居住区") or
@@ -382,6 +392,9 @@ defmodule TeslaMate.Locations.Geocoder do
       name_contains?(name, ["度假区", "景区", "公园", "游乐园", "影视城", "迪士尼", "古镇", "博物馆", "纪念馆"]) ->
         50
 
+      # 7. 交通地名（路口 / 桥 / 立交 / 隧道 / 道路名）→ 低于通用默认，让建筑 / 地标优先（仅当未命中上述具名档位时生效）
+      traffic_name?(name, type) -> 20
+
       true ->
         30
     end
@@ -390,6 +403,34 @@ defmodule TeslaMate.Locations.Geocoder do
   defp name_contains?(name, keywords) do
     Enum.any?(keywords, &String.contains?(name, &1))
   end
+
+  # 附属设施 / 易误导 POI：高德常把它们当成"最近 POI"返回，但它们都不是用户实际到达的地标
+  defp obscure_poi?(name, type) do
+    name_contains?(name, [
+      "门卫", "门岗", "警卫", "岗亭", "保安室", "保安", "传达室", "收发室",
+      "停车场", "停车库", "地下车库", "车库", "车位", "泊位",
+      "公厕", "卫生间", "厕所", "垃圾", "配电", "变电", "泵房", "消防",
+      "监控室", "值班室", "养护", "道班"
+    ]) or
+      String.contains?(type, ["门卫", "警卫室", "公共厕所"]) or
+      Regex.match?(~r/(?:[Pp]\d|区\d{2,}|[A-Za-z]区\d)/, name)
+  end
+
+  # 交通地名：路口 / 桥 / 立交 / 隧道 / 收费站 / 匝道 / 道路名 —— 诚实的地理线名，但不如建筑 / 地标能代表"到达点"
+  defp traffic_name?(name, type) do
+    name_contains?(name, ["路口", "立交", "高架", "隧道", "收费站", "匝道", "桥", "天桥", "人行"]) or
+      String.contains?(type, ["道路", "路口", "立交桥", "隧道", "收费站"])
+  end
+
+  defp parse_distance(nil), do: 0
+  defp parse_distance(v) when is_integer(v), do: v
+  defp parse_distance(v) when is_binary(v) do
+    case Integer.parse(v) do
+      {n, _} -> n
+      :error -> 0
+    end
+  end
+  defp parse_distance(_), do: 0
 
   defp log_level({:ok, %Tesla.Env{} = env}) when env.status >= 400, do: :warning
   defp log_level({:ok, %Tesla.Env{}}), do: :info
