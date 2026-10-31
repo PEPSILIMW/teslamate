@@ -1214,8 +1214,11 @@ defmodule TeslaMate.Vehicles.Vehicle do
            schedule_fetch(interval, data)
          ]}
 
-      %V{charge_state: %Charge{charging_state: charging_state, battery_level: lvl}}
-      when charging_state in ["Starting", "Charging"] ->
+      # 只有真正开始充入能量时才开启充电进程：
+      # 排除插枪瞬间的 "Starting" 握手态 / 预约充电等待期（charger_power = 0），
+      # 否则会把插枪时刻误记为 start_date，且后续实际充电窗口采样会整段丢失。
+      %V{charge_state: %Charge{charging_state: charging_state, battery_level: lvl, charger_power: power}}
+      when charging_state == "Charging" and is_number(power) and power > 0 ->
         position = create_position(vehicle, data)
 
         {:ok, cproc} =
