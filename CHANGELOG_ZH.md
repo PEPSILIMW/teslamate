@@ -68,32 +68,25 @@
 
 ---
 
-### 3. 预约充电（Scheduled Charging）采样与会话完整性修复 (`8c05a1a0`)
+### 3. 预约充电（Scheduled Charging）全链路状态机与自愈重构 (`8c05a1a0`, `HEAD`)
 
-#### 故障原因深入剖析：
-国内谷电用户普遍开启车机端或桩端的“定时/预约充电”（如晚上 22:00 开始充）。当车主傍晚 18:00 插上充电枪时，车机系统短暂经历插枪自检过程，向 Tesla API 上报 `charging_state: "Starting"` 持续几秒钟，随后状态转为待机。
+#### 官方原版缺陷深度拆解：
+国内车主普遍设置夜间波谷电价预约充电（如 22:00 开始）。当车主傍晚 18:00 插枪后，车机与国标交流桩进行 10~30 秒握手导引。
+1. **握手假触发**：官方原版只要捕获到 `charging_state in ["Starting", "Charging"]` 即刻建会话，将插枪时刻强行记为 `start_date: 18:00`；
+2. **休眠中断异常**：握手完毕车机断开供电进入休眠（Asleep）等待 22:00，原版收到 Asleep 认为异常中断（`"Vehicle went asleep while charging (?)"`），直接调用 `complete_charging_process` 强制关闭会话；
+3. **唤醒脱节采样断流**：22:00 车机真正定时唤醒以 10 kW 充电时，状态机脱节，大功率数据未走充电采集管道，直接被当成普通位置散落写入 `positions` 表，`charges` 表记录全空（0 条）；
+4. **DC 误判与电量失真**：由于 `charges` 表为 0 或相数 `charger_phases` 为空，Grafana 无法判定相数，错误回退为 **DC（黄色直流快充）**，且充入电量停在初始微弱值（如 3.8 kWh）。
 
-*   **原版漏洞代码** ([`elixir/lib/teslamate/vehicles/vehicle.ex`](file:///elixir/lib/teslamate/vehicles/vehicle.ex))：
-    ```elixir
-    # 官方原版逻辑：只要处于 Starting 或 Charging 即启动充电进程
-    charging_state in ["Starting", "Charging"] and charging_process_id == nil ->
-      start_charging(car)
-    ```
-*   **引发后果**：
-    1.  系统在 18:00 插枪待机时提前创建了一条 `charging_processes` 记录（`start_date: 18:00`）。
-    2.  此时没有电流（`power: 0`），几秒后自检结束，该充电进程直接被关闭或挂起。
-    3.  到了 22:00 真正开始高功率充电时，由于时序错乱，该充电周期无法正常捕获充电曲线，导致后续几个小时的 `charges` 细分点位完全没有记录（采样点数为 0）。
-    4.  Grafana 在渲染该条记录时，因找不到任何交流相数和电流电压数据，只能错误回退推断为 `Type: DC`，且充电详情图表全空。
-
-#### 修复代码：
-```elixir
-# TeslaMateZh 修复：必须确保处于 Charging 状态且已有实际充电功率输出
-charging_state == "Charging" and power > 0 and charging_process_id == nil ->
-  start_charging(car)
-```
-*   **实际收益**：
-    *   彻底屏蔽插枪待机脉冲，确保充电记录的 `start_date` 与真正电网供电时刻严格对齐。
-    *   保障整晚充电采样的连续完整性（数百个电量、电压、电流监控点），Grafana 准确识别为 `AC 交流充电`。
+#### TeslaMateZh 重构与自愈方案：
+1. **严格收紧准入门槛 ([`vehicle.ex`](file:///elixir/lib/teslamate/vehicles/vehicle.ex))**：
+   * 必须处于 `charging_state == "Charging"` 且 `charger_power > 0`；
+   * 显式校验 `scheduled_charging_pending != true`，排除预约等待期的握手自检脉冲；
+2. **交流慢充相数自动推断与防 NULL 补全 ([`vehicle.ex`](file:///elixir/lib/teslamate/vehicles/vehicle.ex))**：
+   * 针对交流慢充桩（`fast_charger_present != true`），若接口上报 `charger_phases` 为 nil，自动根据电压与国标慢充特征补全相数（1 或 3 相），**彻底杜绝 Grafana 误判为黄色 DC**；
+3. **空壳进程自动销毁与清理**：
+   * 在 `:charging` 收到 `{:asleep, _}` 时，若检测到该进程采样数为 0，自动将其判定为误触建立的空壳直接调用 `Repo.delete(cproc)` 销毁，绝不残留垃圾记录；
+4. **数据库与后端自愈闭环 ([`log.ex`](file:///elixir/lib/teslamate/log.ex) & [`init_gcj02.sql`](file:///init_gcj02.sql))**：
+   * 部署 `auto_heal_scheduled_charges()` 存储过程，当会话结案检测到 `charges` 缺失时，自动从 `positions` 中大功率采样流（`power <= -1`）自动回填并校正起止时间与电量。
 
 ---
 

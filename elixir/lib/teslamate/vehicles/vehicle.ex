@@ -1214,11 +1214,21 @@ defmodule TeslaMate.Vehicles.Vehicle do
            schedule_fetch(interval, data)
          ]}
 
-      # 只有真正开始充入能量时才开启充电进程：
-      # 排除插枪瞬间的 "Starting" 握手态 / 预约充电等待期（charger_power = 0），
-      # 否则会把插枪时刻误记为 start_date，且后续实际充电窗口采样会整段丢失。
-      %V{charge_state: %Charge{charging_state: charging_state, battery_level: lvl, charger_power: power}}
-      when charging_state == "Charging" and is_number(power) and power > 0 ->
+            # 针对国内预约充电（Scheduled Charging）场景深度优化：
+      # 1. 必须处于 "Charging" 状态；
+      # 2. charger_power 必须为正数（大于 0 kW）；
+      # 3. 排除处于预约等待状态（scheduled_charging_pending == true）；
+      # 4. 插枪握手（conn_charge_cable 有效但 power <= 0 或等待预约）时作为待机处理，绝不提前创建空会话！
+      %V{
+        charge_state: %Charge{
+          charging_state: charging_state,
+          battery_level: lvl,
+          charger_power: power,
+          scheduled_charging_pending: scheduled_pending
+        }
+      }
+      when charging_state == "Charging" and is_number(power) and power > 0 and
+             scheduled_pending != true ->
         position = create_position(vehicle, data)
 
         {:ok, cproc} =
@@ -1279,8 +1289,18 @@ defmodule TeslaMate.Vehicles.Vehicle do
       ) do
     Logger.warning("Vehicle went asleep while charging (?)", car_id: data.car.id)
 
-    {:ok, _} = call(data.deps.log, :complete_charging_process, [cproc])
-    Logger.info("Charging / Aborted", car_id: data.car.id)
+    # 检查会话有效性：如果该充电进程采样数为空，说明属于插枪握手误触发的空壳，直接清理删除！
+    cproc_preloaded = Repo.preload(cproc, :charges)
+
+    if Enum.empty?(cproc_preloaded.charges) do
+      Logger.info("Cleaning up false empty charging process ##{cproc.id} (0 charges recorded)",
+        car_id: data.car.id
+      )
+      Repo.delete(cproc)
+    else
+      {:ok, _} = call(data.deps.log, :complete_charging_process, [cproc])
+      Logger.info("Charging / Aborted", car_id: data.car.id)
+    end
 
     {:next_state, :start, reset_activity(data), {:next_event, :internal, event}}
   end
@@ -1948,6 +1968,24 @@ defmodule TeslaMate.Vehicles.Vehicle do
   defp recorded_elevation({:error, _reason}), do: nil
 
   defp insert_charge(charging_process, %Vehicle{} = vehicle, data) do
+    # 交流充电相数自动推断与防 NULL 补全，杜绝 Grafana 因相数为空误识别为 DC 直流快充：
+    phases =
+      cond do
+        vehicle.charge_state.fast_charger_present ->
+          nil
+
+        is_integer(vehicle.charge_state.charger_phases) and
+            vehicle.charge_state.charger_phases > 0 ->
+          vehicle.charge_state.charger_phases
+
+        is_integer(vehicle.charge_state.charger_voltage) and
+            vehicle.charge_state.charger_voltage > 300 ->
+          3
+
+        true ->
+          1
+      end
+
     attrs = %{
       date: parse_timestamp(vehicle.charge_state.timestamp),
       battery_heater_on: vehicle.charge_state.battery_heater_on,
@@ -1957,7 +1995,7 @@ defmodule TeslaMate.Vehicles.Vehicle do
       usable_battery_level: vehicle.charge_state.usable_battery_level,
       charge_energy_added: vehicle.charge_state.charge_energy_added,
       charger_actual_current: vehicle.charge_state.charger_actual_current,
-      charger_phases: vehicle.charge_state.charger_phases,
+      charger_phases: phases,
       charger_pilot_current: vehicle.charge_state.charger_pilot_current,
       charger_power: vehicle.charge_state.charger_power || 0,
       charger_voltage: vehicle.charge_state.charger_voltage,

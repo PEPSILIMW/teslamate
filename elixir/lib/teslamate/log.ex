@@ -498,7 +498,7 @@ defmodule TeslaMate.Log do
         where: c.charging_process_id == ^charging_process.id and c.charger_power > 0
       )
 
-    stats =
+    stats_query =
       from(c in Charge,
         join: t in subquery(type),
         on: true,
@@ -531,7 +531,21 @@ defmodule TeslaMate.Log do
         where: [charging_process_id: ^charging_process.id],
         limit: 1
       )
-      |> Repo.one() || %{end_date: DateTime.utc_now(), charge_energy_added: nil}
+
+    stats =
+      case Repo.one(stats_query) do
+        nil ->
+          # 尝试调用数据库自愈补全函数，检测是否存在未关联的大功率 positions 采样
+          try do
+            _ = Ecto.Adapters.SQL.query(Repo, "SELECT auto_heal_scheduled_charges();", [])
+            Repo.one(stats_query)
+          rescue
+            _ -> nil
+          end || %{end_date: DateTime.utc_now(), charge_energy_added: nil}
+
+        res ->
+          res
+      end
 
     charge_energy_used = calculate_energy_used(charging_process)
 

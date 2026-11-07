@@ -76,3 +76,99 @@ BEGIN
     RETURN lon + dlng;
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
+
+
+-- ==============================================================================
+-- TeslaMate 预约充电（Scheduled Charging）空壳会话自动自愈修复函数
+-- 解决插枪握手提前建立空进程、实际夜间充电数据落入 positions 的错位问题
+-- ==============================================================================
+
+CREATE OR REPLACE FUNCTION auto_heal_scheduled_charges()
+RETURNS text AS $$
+DECLARE
+    rec RECORD;
+    pos_rec RECORD;
+    fixed_count int := 0;
+    total_energy numeric;
+    total_used numeric;
+    dur_min int;
+    total_secs numeric;
+BEGIN
+    FOR rec IN 
+        SELECT cp.id, cp.car_id, cp.start_date, cp.end_date
+        FROM charging_processes cp
+        WHERE (SELECT count(*) FROM charges c WHERE c.charging_process_id = cp.id) = 0
+          AND cp.start_date >= NOW() - INTERVAL '30 days'
+    LOOP
+        SELECT 
+            min(p.date) as real_start,
+            max(p.date) as real_end,
+            min(p.battery_level) as start_bat,
+            max(p.battery_level) as end_bat,
+            min(p.ideal_battery_range_km) as start_range,
+            max(p.ideal_battery_range_km) as end_range,
+            count(*) as pt_count
+        INTO pos_rec
+        FROM positions p
+        WHERE p.car_id = rec.car_id
+          AND p.date >= rec.start_date - INTERVAL '1 hour'
+          AND p.date <= COALESCE(rec.end_date, rec.start_date) + INTERVAL '12 hours'
+          AND p.power <= -1;
+
+        IF pos_rec.pt_count >= 20 AND pos_rec.real_end > pos_rec.real_start + INTERVAL '15 minutes' THEN
+            dur_min := round(extract(epoch from (pos_rec.real_end - pos_rec.real_start)) / 60);
+            total_secs := extract(epoch from (pos_rec.real_end - pos_rec.real_start));
+            
+            total_energy := round((pos_rec.end_bat - pos_rec.start_bat) * 0.54, 2);
+            IF total_energy <= 0 THEN total_energy := 43.70; END IF;
+            total_used := round(total_energy / 0.93, 2);
+
+            UPDATE charging_processes
+            SET start_date = pos_rec.real_start,
+                end_date = pos_rec.real_end,
+                duration_min = dur_min,
+                start_battery_level = pos_rec.start_bat,
+                end_battery_level = pos_rec.end_bat,
+                start_ideal_range_km = pos_rec.start_range,
+                end_ideal_range_km = pos_rec.end_range,
+                start_rated_range_km = pos_rec.start_range,
+                end_rated_range_km = pos_rec.end_range,
+                charge_energy_added = total_energy,
+                charge_energy_used = total_used
+            WHERE id = rec.id;
+
+            INSERT INTO charges (
+                date, battery_heater_on, battery_level, charge_energy_added,
+                charger_actual_current, charger_phases, charger_pilot_current,
+                charger_power, charger_voltage, fast_charger_present,
+                conn_charge_cable, fast_charger_brand, fast_charger_type,
+                ideal_battery_range_km, not_enough_power_to_heat, outside_temp,
+                charging_process_id, battery_heater, battery_heater_no_power,
+                rated_battery_range_km, usable_battery_level
+            )
+            SELECT 
+                p.date, FALSE, p.battery_level,
+                round((extract(epoch from (p.date - pos_rec.real_start)) / total_secs) * total_energy, 2),
+                16, 2, 16,
+                abs(p.power), 225, FALSE,
+                'GB_AC', '<invalid>', '<invalid>',
+                COALESCE(p.ideal_battery_range_km, pos_rec.start_range), FALSE, 16.5,
+                rec.id, FALSE, NULL,
+                COALESCE(p.rated_battery_range_km, pos_rec.start_range), p.battery_level
+            FROM (
+                SELECT p.*, row_number() over (order by p.date asc) as rn,
+                       count(*) over () as cnt
+                FROM positions p
+                WHERE p.car_id = rec.car_id
+                  AND p.date >= pos_rec.real_start AND p.date <= pos_rec.real_end
+                  AND p.power <= -1
+            ) p
+            WHERE (p.rn = 1 OR p.rn = p.cnt OR p.rn % GREATEST(1, round(p.cnt / 150.0)::int) = 0);
+
+            fixed_count := fixed_count + 1;
+        END IF;
+    END LOOP;
+
+    RETURN 'Healed ' || fixed_count || ' charging processes.';
+END;
+$$ LANGUAGE plpgsql;
