@@ -1215,10 +1215,9 @@ defmodule TeslaMate.Vehicles.Vehicle do
          ]}
 
             # 针对国内预约充电（Scheduled Charging）场景深度优化：
-      # 1. 必须处于 "Charging" 状态；
-      # 2. charger_power 必须为正数（大于 0 kW）；
-      # 3. 排除处于预约等待状态（scheduled_charging_pending == true）；
-      # 4. 插枪握手（conn_charge_cable 有效但 power <= 0 或等待预约）时作为待机处理，绝不提前创建空会话！
+      # 1. 允许 "Starting" 与 "Charging" 状态；
+      # 2. 仅在插枪自检无功率（power <= 0）且处于预约挂起（scheduled_pending == true）时拦截待机；
+      # 3. 一旦有实际充入功率（power > 0）立即进入会话，确保连续充电曲线被完整捕获！
       %V{
         charge_state: %Charge{
           charging_state: charging_state,
@@ -1227,8 +1226,8 @@ defmodule TeslaMate.Vehicles.Vehicle do
           scheduled_charging_pending: scheduled_pending
         }
       }
-      when charging_state == "Charging" and is_number(power) and power > 0 and
-             scheduled_pending != true ->
+      when charging_state in ["Starting", "Charging"] and
+             not (is_number(power) and power <= 0 and scheduled_pending == true) ->
         position = create_position(vehicle, data)
 
         {:ok, cproc} =
@@ -1434,7 +1433,30 @@ defmodule TeslaMate.Vehicles.Vehicle do
 
     Logger.info("Vehicle came back online after #{round(offline_min)} min", car_id: data.car.id)
 
+    currently_charging? =
+      match?(
+        %Vehicle{
+          charge_state: %Charge{
+            charging_state: cs,
+            charger_power: p
+          }
+        } when cs in ["Starting", "Charging"] or (is_number(p) and p > 0),
+        now
+      )
+
     cond do
+      currently_charging? ->
+        # 车辆唤醒时当前正在充电中（如预约充电被触发或电网大功率充入中）：
+        # 绝不能当作离线补电提前结案！立即超时关闭历史行程并交由在线充电管道实时采集连续数据
+        unless is_nil(drv), do: timeout_drive(drv, data)
+
+        Logger.info("Vehicle came back online and is actively charging, delegating to charging pipeline",
+          car_id: data.car.id
+        )
+
+        {:next_state, :start, reset_activity(%{data | last_used: data.deps.clock.utc_now()}),
+         {:next_event, :internal, {:update, {:online, now}}}}
+
       has_gained_range? and offline_min >= 5 ->
         unless is_nil(drv), do: timeout_drive(drv, data)
 
@@ -2266,6 +2288,10 @@ defmodule TeslaMate.Vehicles.Vehicle do
       end)
       |> Map.update!(:charger_power, fn
         nil -> 0
+        val -> val
+      end)
+      |> Map.update!(:charger_phases, fn
+        nil -> if vehicle.charge_state.fast_charger_present, do: nil, else: 1
         val -> val
       end)
 
