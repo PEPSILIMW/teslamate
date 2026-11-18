@@ -31,8 +31,13 @@ RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 RUN mix local.rebar --force && \
     mix local.hex --force
 
+# Hex 2.7+ 已废弃 HEX_CDN，改用 HEX_MIRROR_URL / HEX_TRUSTED_MIRROR_URL 走 upyun 国内镜像；
+# 保留 HEX_CDN 以兼容旧版 Hex；降低 HTTP 并发避免镜像源限流。
 ENV MIX_ENV=prod \
-    HEX_CDN="https://hexpm.upyun.com"
+    HEX_CDN="https://hexpm.upyun.com" \
+    HEX_MIRROR_URL="https://hexpm.upyun.com" \
+    HEX_TRUSTED_MIRROR_URL="https://hexpm.upyun.com" \
+    HEX_HTTP_CONCURRENCY="2"
 
 WORKDIR /opt/app/elixir
 
