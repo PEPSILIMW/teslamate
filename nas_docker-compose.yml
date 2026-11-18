@@ -1,7 +1,7 @@
 # TeslaMate 中文高德地图修正版 - NAS (Intel x86_64 / J4125) 专用部署配置
 services:
   teslamate:
-    image: teslamate-zh:4.4.0
+    image: teslamate-zh:4.5.0
     container_name: teslamate
     restart: always
     environment:
@@ -37,7 +37,7 @@ services:
       - ./init_gcj02.sql:/docker-entrypoint-initdb.d/init_gcj02.sql:ro # 自动初始化高德坐标纠偏函数
 
   grafana:
-    image: teslamate-grafana-zh:4.4.0
+    image: teslamate-grafana-zh:4.5.0
     container_name: teslamate_grafana
     restart: always
     environment:

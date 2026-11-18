@@ -1,6 +1,30 @@
-# TeslaMateZh 4.4.0 变更日志与版本差异说明 (CHANGELOG)
+# TeslaMateZh 4.5.0 变更日志与版本差异说明 (CHANGELOG)
 
-本项目基于官方原版 [TeslaMate v4.4.0](https://github.com/teslamate-org/teslamate/releases/tag/v4.4.0)（Git Commit `42d187da`）进行深度本土化改造与定制优化，旨在为国内车主提供开箱即用、无偏移、零网络障碍的中文车机数据监控方案。
+本项目基于官方原版 [TeslaMate v4.5.0](https://github.com/teslamate-org/teslamate/releases/tag/v4.5.0)（Git Commit `83652a68`，2026-11-17 发布）进行深度本土化改造与定制优化，旨在为国内车主提供开箱即用、无偏移、零网络障碍的中文车机数据监控方案。
+
+---
+
+## 〇、v4.5.0 升级说明（2026-11-18）
+
+本次以官方 `v4.4.0 → v4.5.0` 全量源码（341 个文件变更）为上游，通过 git 三方合并把 TeslaMateZh 4.4.0 的全部中文定制迁移到 4.5.0 基线，合并基为官方 `v4.4.0`（`42d187da`）。
+
+| 项目 | 结果 |
+| :--- | :--- |
+| 上游源码 | 官方 `v4.5.0` 正式版（与 GitHub tag `cdfbb9e8` / commit `83652a68` 完全一致） |
+| 官方变更 | 341 个文件全部带入；Grafana `13.3.1`、dashboard `pluginVersion 13.3.0`、Elixir `1.20.4-otp-29`，以及 battery-health / charge-level 的 SQL 修复等 |
+| Grafana 仪表盘 | 24 套 JSON 全部可解析；**344 处中文译文 100% 保留**、**188 处官方 4.5.0 改动 100% 带入**、0 处真冲突 |
+| 新增文案 | 4.5.0 新增列 `% of Usable (new)` 补译为「占新车可用容量」；无其他新增未翻译文案 |
+| 合并冲突 | 共 8 个文件 / 12 个冲突块：高德外链优先保留、时间轴 geo-fence 链接按中文版移除、geocoder 保留高德优先反查并合入官方新增的 Nominatim 限流辅助函数 |
+| 中文定制 | GCJ-02 双向纠偏、高德逆地理编码/POI 优选、预约充电状态机、国内镜像源 Dockerfile、NAS 离线部署脚本全部保留 |
+| 版本同步 | `VERSION`、`nas_docker-compose.yml`、`load_images.sh/.bat` 同步至 4.5.0；`docker-compose.yml` 使用 `:latest` 无需改动 |
+
+> 构建提示：Grafana 镜像基础版本已随官方升至 `grafana/grafana:13.3.1`；Elixir 构建镜像升至 `elixir:1.20.4-otp-29`。离线镜像包请按新版本号 `teslamate-zh-4.5.0.tar.gz` / `teslamate-grafana-zh-4.5.0.tar.gz` 重新导出。
+
+---
+
+## 历史版本：4.4.0 中文化改造说明
+
+> 以下为 TeslaMateZh 4.4.0 的改造记录，4.5.0 版本完整继承其中全部能力。文中的 `4.4.0` 版本号、镜像包名与升级步骤仅适用于该历史版本，请以本文件开头的 4.5.0 说明为准。
 
 ---
 

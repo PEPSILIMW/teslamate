@@ -38,6 +38,10 @@ defmodule TeslaMate.Locations.Geocoder do
     )
   end
 
+  # Spaces the requests, see Nominatim's usage policy
+  def now, do: System.monotonic_time(:millisecond)
+  def pause(ms), do: Process.sleep(ms)
+
   def reverse_lookup(lat, lon, lang \\ "zh-CN") do
     key = get_api_key()
 

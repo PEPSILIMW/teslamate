@@ -10,7 +10,7 @@ elif [ -f "teslamate-nas-images.tar" ]; then
     echo "📦 正在导入合集镜像包 teslamate-nas-images.tar ..."
     docker load -i teslamate-nas-images.tar
 else
-    for img in teslamate-zh-4.4.0.tar.gz teslamate-zh.tar teslamate-grafana-zh-4.4.0.tar.gz teslamate-grafana-zh.tar postgres-18-trixie.tar.gz postgres-18-trixie.tar eclipse-mosquitto-2.tar.gz eclipse-mosquitto-2.tar; do
+    for img in teslamate-zh-4.5.0.tar.gz teslamate-zh.tar teslamate-grafana-zh-4.5.0.tar.gz teslamate-grafana-zh.tar postgres-18-trixie.tar.gz postgres-18-trixie.tar eclipse-mosquitto-2.tar.gz eclipse-mosquitto-2.tar; do
         if [ -f "$img" ]; then
             echo "📦 正在导入 $img ..."
             docker load -i "$img"
