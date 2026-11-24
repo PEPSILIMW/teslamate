@@ -14,6 +14,9 @@ defmodule TeslaMate.Vehicles.Vehicle do
 
   import Core.Dependency, only: [call: 3, call: 2]
 
+  defguardp is_actively_charging(state, power)
+            when state in ["Starting", "Charging"] and is_number(power) and power > 0
+
   defmodule Data do
     defstruct car: nil,
               last_used: nil,
@@ -1242,20 +1245,16 @@ defmodule TeslaMate.Vehicles.Vehicle do
            schedule_fetch(interval, data)
          ]}
 
-            # 针对国内预约充电（Scheduled Charging）场景深度优化：
-      # 1. 允许 "Starting" 与 "Charging" 状态；
-      # 2. 仅在插枪自检无功率（power <= 0）且处于预约挂起（scheduled_pending == true）时拦截待机；
-      # 3. 一旦有实际充入功率（power > 0）立即进入会话，确保连续充电曲线被完整捕获！
       %V{
         charge_state: %Charge{
           charging_state: charging_state,
           battery_level: lvl,
           charger_power: power,
-          scheduled_charging_pending: scheduled_pending
+          timestamp: timestamp
         }
       }
-      when charging_state in ["Starting", "Charging"] and
-             not (is_number(power) and power <= 0 and scheduled_pending == true) ->
+      when is_integer(timestamp) and is_actively_charging(charging_state, power) ->
+        start_date = parse_timestamp(timestamp)
         position = create_position(vehicle, data)
         address_id = find_address_id(position, data)
 
@@ -1265,7 +1264,7 @@ defmodule TeslaMate.Vehicles.Vehicle do
               call(data.deps.log, :start_charging_process, [
                 data.car,
                 position,
-                [address_id: address_id]
+                [address_id: address_id, date: start_date]
               ])
 
             :ok = insert_charge(cproc, vehicle, data)
@@ -1283,7 +1282,7 @@ defmodule TeslaMate.Vehicles.Vehicle do
         {:next_state, :charging,
          %Data{
            data
-           | last_state_change: state_change_date(vehicle, data),
+           | last_state_change: start_date,
              last_used: data.deps.clock.utc_now(),
              stream_pid: nil,
              current_charging_process: cproc
@@ -1317,18 +1316,8 @@ defmodule TeslaMate.Vehicles.Vehicle do
       ) do
     Logger.warning("Vehicle went asleep while charging (?)", car_id: data.car.id)
 
-    # 检查会话有效性：如果该充电进程采样数为空，说明属于插枪握手误触发的空壳，直接清理删除！
-    cproc_preloaded = Repo.preload(cproc, :charges)
-
-    if Enum.empty?(cproc_preloaded.charges) do
-      Logger.info("Cleaning up false empty charging process ##{cproc.id} (0 charges recorded)",
-        car_id: data.car.id
-      )
-      Repo.delete(cproc)
-    else
-      {:ok, _} = call(data.deps.log, :complete_charging_process, [cproc])
-      Logger.info("Charging / Aborted", car_id: data.car.id)
-    end
+    {:ok, _} = call(data.deps.log, :complete_charging_process, [cproc])
+    Logger.info("Charging / Aborted", car_id: data.car.id)
 
     {:next_state, :start, reset_activity(data), {:next_event, :internal, event}}
   end
@@ -1467,10 +1456,11 @@ defmodule TeslaMate.Vehicles.Vehicle do
       match?(
         %Vehicle{
           charge_state: %Charge{
-            charging_state: cs,
-            charger_power: p
+            charging_state: state,
+            charger_power: power,
+            timestamp: timestamp
           }
-        } when cs in ["Starting", "Charging"] or (is_number(p) and p > 0),
+        } when is_integer(timestamp) and is_actively_charging(state, power),
         now
       )
 
@@ -1490,26 +1480,9 @@ defmodule TeslaMate.Vehicles.Vehicle do
       has_gained_range? and offline_min >= 5 ->
         unless is_nil(drv), do: timeout_drive(drv, data)
 
-        position = create_position(last, data)
-        address_id = find_address_id(position, data)
-
-        {:ok, %Log.ChargingProcess{charge_energy_added: added}} =
-          Repo.transaction(fn ->
-            {:ok, cproc} =
-              call(data.deps.log, :start_charging_process, [
-                data.car,
-                position,
-                [address_id: address_id]
-              ])
-
-            :ok = insert_charge(cproc, put_charge_defaults(last), data)
-            :ok = insert_charge(cproc, put_charge_defaults(now), data)
-            {:ok, cproc} = call(data.deps.log, :complete_charging_process, [cproc])
-
-            cproc
-          end)
-
-        Logger.info("Vehicle was charged while being offline: #{added} kWh", car_id: data.car.id)
+        Logger.info("Vehicle gained range while offline without a measured charging start",
+          car_id: data.car.id
+        )
 
         {:next_state, :start, reset_activity(%{data | last_used: data.deps.clock.utc_now()}),
          {:next_event, :internal, {:update, {:online, now}}}}
@@ -2389,25 +2362,6 @@ defmodule TeslaMate.Vehicles.Vehicle do
           | odometer: stream_data.odometer
         }
     }
-  end
-
-  defp put_charge_defaults(vehicle) do
-    charge_state =
-      vehicle.charge_state
-      |> Map.update!(:charge_energy_added, fn
-        nil -> 0
-        val -> val
-      end)
-      |> Map.update!(:charger_power, fn
-        nil -> 0
-        val -> val
-      end)
-      |> Map.update!(:charger_phases, fn
-        nil -> if vehicle.charge_state.fast_charger_present, do: nil, else: 1
-        val -> val
-      end)
-
-    Map.put(vehicle, :charge_state, charge_state)
   end
 
   defp synchronize_updates(%Vehicle{vehicle_state: vehicle_state}, %Data{car: car} = data) do

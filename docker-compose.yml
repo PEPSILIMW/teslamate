@@ -51,9 +51,6 @@ services:
   mosquitto:
     image: eclipse-mosquitto:2
     restart: always
-    ports:
-      - 1883:1883 # 供标准 MQTT TCP 客户端连接
-      - 9002:9002 # 供 TeslaPad 网页端/H5 通过 WebSocket 实时获取车况与定位
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mosquitto-data:/mosquitto/data
@@ -61,5 +58,4 @@ services:
 volumes:
   teslamate-db:
   teslamate-grafana-data:
-  mosquitto-conf:
   mosquitto-data:

@@ -16,15 +16,16 @@ defmodule TeslaMate.Vehicles.Vehicle.ChargingTest do
       {:ok, online_event(now_ts)},
       {:ok,
        online_event(now_ts, drive_state: %{timestamp: now_ts, latitude: 0.0, longitude: 0.0})},
-      {:ok, charging_event(now_ts + 1, "Starting", 0.1, range: 1)},
-      {:ok, charging_event(now_ts + 2, "Charging", 0.2, range: 2)},
-      {:ok, charging_event(now_ts + 3, "Charging", 0.3, range: 3)},
-      {:ok, charging_event(now_ts + 4, "Complete", 0.4, range: 4)},
+      {:ok, charging_event(now_ts + 1, "Starting", 0, power: 0)},
+      {:ok, charging_event(now_ts + 2, "Charging", 0, power: 0, current: 1, voltage: 230)},
+      {:ok, charging_event(now_ts + 3, "Charging", 0.2, range: 2)},
+      {:ok, charging_event(now_ts + 4, "Charging", 0.3, range: 3)},
       {:ok, charging_event(now_ts + 5, "Complete", 0.4, range: 4)},
-      {:ok, charging_event(now_ts + 6, "Unplugged", 0.4, range: 4)},
+      {:ok, charging_event(now_ts + 6, "Complete", 0.4, range: 4)},
+      {:ok, charging_event(now_ts + 7, "Unplugged", 0.4, range: 4)},
       {:ok,
-       online_event(now_ts + 7,
-         drive_state: %{timestamp: now_ts + 7, latitude: 0.2, longitude: 0.2}
+       online_event(now_ts + 8,
+         drive_state: %{timestamp: now_ts + 8, latitude: 0.2, longitude: 0.2}
        )},
       fn -> Process.sleep(10_000) end
     ]
@@ -36,34 +37,31 @@ defmodule TeslaMate.Vehicles.Vehicle.ChargingTest do
     assert_receive {ApiMock, {:stream, 1000, _}}
     assert_receive {:insert_position, ^car, %{}}
     assert_receive {:pubsub, {:broadcast, _, _, %Summary{state: :online, since: s0}}}
+    assert_receive {:pubsub,
+                    {:broadcast, _, _, %Summary{state: :online, since: ^s0, charging_state: "Starting"}}}
 
+    assert_receive {:pubsub,
+                    {:broadcast, _, _, %Summary{state: :online, since: ^s0, charging_state: "Charging"}}}
+
+    charging_start = DateTime.from_unix!(now_ts + 3, :millisecond)
     assert_receive {:find_address, %{latitude: +0.0, longitude: +0.0}, checked_out?: false}
 
     assert_receive {:start_charging_process, ^car, %{latitude: +0.0, longitude: +0.0},
-                    [address_id: 1]}
+                    [address_id: 1, date: ^charging_start]}
 
     assert_receive {:"$websockex_cast", :disconnect}
 
     assert_receive {:insert_charge, %ChargingProcess{id: _process_id} = cproc,
                     %{
-                      date: _,
-                      charge_energy_added: 0.1,
-                      rated_battery_range_km: 1.61,
-                      ideal_battery_range_km: 1.61
-                    }}
-
-    assert_receive {:pubsub, {:broadcast, _, _, %Summary{state: :charging, since: s1}}}
-    assert DateTime.diff(s0, s1, :nanosecond) < 0
-
-    assert_receive {:insert_charge, ^cproc,
-                    %{
-                      date: _,
+                      date: ^charging_start,
                       charge_energy_added: 0.2,
                       rated_battery_range_km: 3.22,
                       ideal_battery_range_km: 3.22
                     }}
 
-    assert_receive {:pubsub, {:broadcast, _, _, %Summary{state: :charging, since: ^s1}}}
+    assert_receive {:pubsub, {:broadcast, _, _, %Summary{state: :charging, since: s1}}}
+    assert s1 == charging_start
+    assert DateTime.diff(s0, s1, :nanosecond) < 0
 
     assert_receive {:insert_charge, ^cproc,
                     %{
@@ -88,7 +86,7 @@ defmodule TeslaMate.Vehicles.Vehicle.ChargingTest do
     # Completed
     assert_receive {:complete_charging_process, ^cproc}
 
-    start_date = DateTime.from_unix!(now_ts + 4, :millisecond)
+    start_date = DateTime.from_unix!(now_ts + 5, :millisecond)
     assert_receive {:start_state, ^car, :online, date: ^start_date}
     assert_receive {ApiMock, {:stream, 1000, _}}
     assert_receive {:insert_position, ^car, %{}}
@@ -141,7 +139,7 @@ defmodule TeslaMate.Vehicles.Vehicle.ChargingTest do
     assert_receive {:find_address, %{latitude: +0.0, longitude: +0.0}, checked_out?: false}
 
     assert_receive {:start_charging_process, ^car, %{latitude: +0.0, longitude: +0.0},
-                    [address_id: 1]}
+                    [address_id: 1, date: _]}
 
     assert_receive {:"$websockex_cast", :disconnect}
 
@@ -202,7 +200,7 @@ defmodule TeslaMate.Vehicles.Vehicle.ChargingTest do
     assert_receive {:find_address, %{latitude: +0.0, longitude: +0.0}, checked_out?: false}
 
     assert_receive {:start_charging_process, ^car, %{latitude: +0.0, longitude: +0.0},
-                    [address_id: 1]}
+                    [address_id: 1, date: _]}
 
     assert_receive {:insert_charge, cproc, %{date: _, charge_energy_added: 0.1}}
     assert_receive {:pubsub, {:broadcast, _, _, %Summary{state: :charging}}}
@@ -246,7 +244,7 @@ defmodule TeslaMate.Vehicles.Vehicle.ChargingTest do
     assert_receive {:find_address, %{latitude: +0.0, longitude: +0.0}, checked_out?: false}
 
     assert_receive {:start_charging_process, ^car, %{latitude: +0.0, longitude: +0.0},
-                    [address_id: 1]}
+                    [address_id: 1, date: _]}
 
     assert_receive {:"$websockex_cast", :disconnect}
     assert_receive {:pubsub, {:broadcast, _, _, %Summary{state: :charging}}}
@@ -281,7 +279,7 @@ defmodule TeslaMate.Vehicles.Vehicle.ChargingTest do
     assert_receive {:find_address, %{latitude: +0.0, longitude: +0.0}, checked_out?: false}
 
     assert_receive {:start_charging_process, ^car, %{latitude: +0.0, longitude: +0.0},
-                    [address_id: 1]}
+                    [address_id: 1, date: _]}
 
     assert_receive {:"$websockex_cast", :disconnect}
 
@@ -308,6 +306,7 @@ defmodule TeslaMate.Vehicles.Vehicle.ChargingTest do
          charge_state: %{
            timestamp: now_ts + 1,
            charging_state: "Charging",
+           charger_power: 6,
            charge_energy_added: 0.1
          },
          drive_state: %{timestamp: now_ts + 1, latitude: 99.9, longitude: 99.9}
@@ -322,7 +321,7 @@ defmodule TeslaMate.Vehicles.Vehicle.ChargingTest do
                             400
 
              assert_receive {:start_charging_process, _car, %{latitude: 99.9, longitude: 99.9},
-                             [address_id: nil]}
+                             [address_id: nil, date: _]}
 
              assert_receive {:pubsub, {:broadcast, _, _, %Summary{state: :charging}}}
            end) =~ "[warning] Address not found: :induced_error\n"
@@ -340,7 +339,7 @@ defmodule TeslaMate.Vehicles.Vehicle.ChargingTest do
     :ok = start_vehicle(name, events, import?: true)
 
     assert_receive {:start_charging_process, _car, %{latitude: +0.0, longitude: +0.0},
-                    [address_id: nil]},
+                    [address_id: nil, date: _]},
                    400
 
     refute_received {:find_address, _, _}

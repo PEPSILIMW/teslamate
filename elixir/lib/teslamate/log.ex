@@ -670,6 +670,7 @@ defmodule TeslaMate.Log do
   # transaction: the lookup queries Nominatim, which takes a while.
   def start_charging_process(%Car{id: id}, %{latitude: _, longitude: _} = attrs, opts \\ []) do
     address_id = Keyword.get(opts, :address_id)
+    start_date = Keyword.get_lazy(opts, :date, &DateTime.utc_now/0)
     position = Map.put(attrs, :car_id, id)
 
     geofence_id =
@@ -679,7 +680,7 @@ defmodule TeslaMate.Log do
 
     with {:ok, cproc} <-
            %ChargingProcess{car_id: id, address_id: address_id, geofence_id: geofence_id}
-           |> ChargingProcess.changeset(%{start_date: DateTime.utc_now(), position: position})
+           |> ChargingProcess.changeset(%{start_date: start_date, position: position})
            |> Repo.insert() do
       {:ok, Repo.preload(cproc, [:address, :geofence])}
     end
@@ -703,7 +704,7 @@ defmodule TeslaMate.Log do
         where: c.charging_process_id == ^charging_process.id and c.charger_power > 0
       )
 
-    stats_query =
+    stats =
       from(c in Charge,
         join: t in subquery(type),
         on: true,
@@ -736,21 +737,7 @@ defmodule TeslaMate.Log do
         where: [charging_process_id: ^charging_process.id],
         limit: 1
       )
-
-    stats =
-      case Repo.one(stats_query) do
-        nil ->
-          # 尝试调用数据库自愈补全函数，检测是否存在未关联的大功率 positions 采样
-          try do
-            _ = Ecto.Adapters.SQL.query(Repo, "SELECT auto_heal_scheduled_charges();", [])
-            Repo.one(stats_query)
-          rescue
-            _ -> nil
-          end || %{end_date: DateTime.utc_now(), charge_energy_added: nil}
-
-        res ->
-          res
-      end
+      |> Repo.one() || %{end_date: DateTime.utc_now(), charge_energy_added: nil}
 
     charge_energy_used = calculate_energy_used(charging_process)
 

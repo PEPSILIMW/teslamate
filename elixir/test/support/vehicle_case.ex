@@ -152,6 +152,7 @@ defmodule TeslaMate.VehicleCase do
 
   def charging_event(ts, charging_state, charge_energy_added, opts \\ []) do
     range = Keyword.get(opts, :range)
+    default_power = if charging_state in ["Starting", "Charging"], do: 6, else: 0
 
     online_event(
       ts,
@@ -159,6 +160,9 @@ defmodule TeslaMate.VehicleCase do
         timestamp: ts,
         charging_state: charging_state,
         charge_energy_added: charge_energy_added,
+        charger_power: Keyword.get(opts, :power, default_power),
+        charger_actual_current: Keyword.get(opts, :current),
+        charger_voltage: Keyword.get(opts, :voltage),
         ideal_battery_range: range,
         battery_range: range
       },

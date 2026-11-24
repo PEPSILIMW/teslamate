@@ -1,14 +1,19 @@
 defmodule TeslaMate.Locations.Geocoder do
-  alias TeslaMate.Locations.Address
+  alias TeslaMate.Locations.{Address, Coordinate}
 
   @amap_base_url "https://restapi.amap.com/v3"
   @osm_base_url "https://nominatim.openstreetmap.org"
+  @osm_prefixes %{"node" => "N", "way" => "W", "relation" => "R"}
 
   defp get_api_key do
-    case System.get_env("AMAP_KEY") || System.get_env("AMAP_REST_KEY") || Application.get_env(:teslamate, :amap_key, "") do
-      key when is_binary(key) -> String.trim(key)
-      _ -> ""
-    end
+    [
+      System.get_env("AMAP_KEY"),
+      System.get_env("AMAP_REST_KEY"),
+      Application.get_env(:teslamate, :amap_key)
+    ]
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&String.trim/1)
+    |> Enum.find(&(&1 != ""))
   end
 
   defp amap_client do
@@ -27,10 +32,8 @@ defmodule TeslaMate.Locations.Geocoder do
     Tesla.client(
       [
         {Tesla.Middleware.BaseUrl, @osm_base_url},
-        {Tesla.Middleware.Headers, [
-          {"user-agent", "TeslaMate-Zh/#{TeslaMate.Version.version()} (teslamate-zh@github)"},
-          {"accept-language", "zh-CN,zh;q=0.9"}
-        ]},
+        {Tesla.Middleware.Headers,
+         [{"user-agent", "TeslaMate-Zh/#{TeslaMate.Version.version()} (teslamate-zh@github)"}]},
         Tesla.Middleware.JSON,
         {Tesla.Middleware.Logger, debug: false, level: &log_level/1}
       ],
@@ -42,27 +45,33 @@ defmodule TeslaMate.Locations.Geocoder do
   def now, do: System.monotonic_time(:millisecond)
   def pause(ms), do: Process.sleep(ms)
 
-  def reverse_lookup(lat, lon, lang \\ "zh-CN") do
+  def reverse_lookup(lat, lon, lang \\ "zh-CN")
+
+  def reverse_lookup(%Decimal{} = lat, %Decimal{} = lon, lang) do
+    reverse_lookup(Decimal.to_float(lat), Decimal.to_float(lon), lang)
+  end
+
+  def reverse_lookup(lat, lon, lang) when is_number(lat) and is_number(lon) do
     key = get_api_key()
 
-    if key != "" do
+    if key && !Coordinate.out_of_china?(lat, lon) do
       case amap_reverse_lookup(lat, lon, key) do
         {:ok, address} -> {:ok, address}
-        {:error, reason} ->
-          # AMap failed, fallback to OSM
-          osm_reverse_lookup(lat, lon, lang)
+        {:error, _reason} -> osm_reverse_lookup(lat, lon, lang)
       end
     else
-      # No AMap Key configured, use OSM directly
       osm_reverse_lookup(lat, lon, lang)
     end
   end
 
   defp amap_reverse_lookup(lat, lon, key) do
+    {gcj_lat, gcj_lon} = Coordinate.wgs84_to_gcj02(lat, lon)
+    longitude = :erlang.float_to_binary(gcj_lon, decimals: 6)
+    latitude = :erlang.float_to_binary(gcj_lat, decimals: 6)
+
     opts = [
       key: key,
-      location: "#{lon},#{lat}",
-      coordsys: "gps",
+      location: "#{longitude},#{latitude}",
       extensions: "all",
       radius: 800,
       output: "JSON"
@@ -84,57 +93,78 @@ defmodule TeslaMate.Locations.Geocoder do
     end
   end
 
-  defp osm_reverse_lookup(lat, lon, _lang) do
-    opts = [
-      lat: lat,
-      lon: lon,
-      format: "jsonv2",
-      "accept-language": "zh-CN"
-    ]
-
-    with {:ok, %Tesla.Env{status: 200, body: body}} when is_map(body) <-
-           Tesla.get(osm_client(), "/reverse", query: opts),
-         {:ok, address} <- into_osm_address(body, lat, lon) do
-      {:ok, address}
-    else
-      _ ->
-        # Ultimate fallback when all networks fail
-        fallback_address(lat, lon)
+  defp osm_reverse_lookup(lat, lon, lang) do
+    case osm_query("/reverse", lang, lat: lat, lon: lon) do
+      {:ok, body} -> into_osm_address(body, lat, lon)
+      {:error, {:geocoding_failed, "Unable to geocode"}} -> unknown_address(lat, lon)
+      {:error, _reason} = error -> error
     end
   end
 
   def details(addresses, lang) when is_list(addresses) do
-    results =
-      Enum.map(addresses, fn %Address{} = a ->
-        lat = if is_struct(a.latitude, Decimal), do: Decimal.to_float(a.latitude), else: a.latitude
-        lon = if is_struct(a.longitude, Decimal), do: Decimal.to_float(a.longitude), else: a.longitude
+    osm_ids =
+      for %Address{osm_type: type, osm_id: id} <- addresses,
+          is_integer(id),
+          prefix = @osm_prefixes[type],
+          do: "#{prefix}#{id}"
 
-        case reverse_lookup(lat, lon, lang) do
-          {:ok, address} -> address
-          {:error, _reason} -> nil
+    case osm_ids do
+      [] ->
+        {:ok, []}
+
+      ids ->
+        case osm_query("/lookup", lang, osm_ids: Enum.join(ids, ",")) do
+          {:ok, results} when is_list(results) ->
+            addresses =
+              for result <- results,
+                  {:ok, address} <- [into_osm_address(result, nil, nil)],
+                  do: address
+
+            {:ok, addresses}
+
+          {:ok, _body} ->
+            {:error, :invalid_osm_response}
+
+          {:error, _reason} = error ->
+            error
         end
-      end)
-
-    {:ok, results}
+    end
   end
 
-  defp into_amap_address(%{"status" => "1", "regeocode" => regeo} = raw, lat, lon) do
-    comp = Map.get(regeo, "addressComponent", %{})
-    formatted_address = Map.get(regeo, "formatted_address")
+  defp osm_query(path, lang, params) do
+    query = [format: "jsonv2", addressdetails: 1] ++ params
 
+    case Tesla.get(osm_client(), path, query: query, headers: [{"accept-language", lang}]) do
+      {:ok, %Tesla.Env{body: %{"error" => reason}}} ->
+        {:error, {:geocoding_failed, reason}}
+
+      {:ok, %Tesla.Env{status: 200, body: body}} ->
+        {:ok, body}
+
+      {:ok, %Tesla.Env{status: status}} ->
+        {:error, {:osm_http_error, status}}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp into_amap_address(
+         %{
+           "regeocode" => %{
+             "addressComponent" => comp,
+             "formatted_address" => formatted_address
+           } = regeo
+         } = raw,
+         lat,
+         lon
+       )
+       when is_map(comp) and is_binary(formatted_address) and formatted_address != "" do
     street_number = Map.get(comp, "streetNumber", %{})
 
-    road =
-      if is_map(street_number),
-        do: Map.get(street_number, "street"),
-        else: nil
-
-    house_number =
-      if is_map(street_number),
-        do: Map.get(street_number, "number"),
-        else: nil
-
-    township = Map.get(comp, "township")
+    road = text_field(street_number, "street")
+    house_number = text_field(street_number, "number")
+    township = text_field(comp, "township")
 
     # 严格按照显示地名逻辑依次匹配：
     # 1. 住宅综合体名称 (100分)
@@ -164,7 +194,7 @@ defmodule TeslaMate.Locations.Geocoder do
         [{_score, best_name, _dist} | _] -> best_name
         [] ->
           (road && if(house_number, do: "#{road}#{house_number}", else: road)) ||
-            (is_binary(township) && township != "" && township) ||
+            township ||
             formatted_address
       end
 
@@ -174,27 +204,12 @@ defmodule TeslaMate.Locations.Geocoder do
         [] -> township
       end
 
-    province = Map.get(comp, "province")
-
-    district =
-      case Map.get(comp, "district") do
-        d when is_binary(d) and d != "" -> d
-        _ -> nil
-      end
+    province = text_field(comp, "province")
+    district = text_field(comp, "district")
 
     # Prefer district for municipalities (e.g. 嘉定区, 虹口区) so Grafana displays District
-    city =
-      district ||
-      case Map.get(comp, "city") do
-        c when is_binary(c) and c != "" -> c
-        _ -> province
-      end
-
-    country =
-      case Map.get(comp, "country") do
-        c when is_binary(c) and c != "" -> c
-        _ -> "中国"
-      end
+    city = text_field(comp, "city") || district || province
+    country = text_field(comp, "country")
 
     osm_id =
       :erlang.phash2({
@@ -215,7 +230,7 @@ defmodule TeslaMate.Locations.Geocoder do
       neighbourhood: neighbourhood,
       city: city,
       county: district,
-      postcode: Map.get(comp, "adcode"),
+      postcode: text_field(comp, "adcode"),
       state: province,
       state_district: nil,
       country: country,
@@ -225,9 +240,20 @@ defmodule TeslaMate.Locations.Geocoder do
     {:ok, address}
   end
 
-  defp into_osm_address(body, lat, lon) do
-    addr = Map.get(body, "address", %{})
-    display_name = Map.get(body, "display_name", "")
+  defp into_amap_address(_body, _lat, _lon), do: {:error, :invalid_amap_response}
+
+  defp into_osm_address(
+         %{
+           "address" => addr,
+           "display_name" => display_name,
+           "osm_id" => osm_id,
+           "osm_type" => osm_type
+         } = body,
+         lat,
+         lon
+       )
+       when is_map(addr) and is_binary(display_name) and display_name != "" and
+              is_integer(osm_id) and is_map_key(@osm_prefixes, osm_type) do
 
     name =
       Map.get(addr, "amenity") ||
@@ -251,17 +277,14 @@ defmodule TeslaMate.Locations.Geocoder do
       Map.get(addr, "city") ||
       Map.get(addr, "suburb") ||
       Map.get(addr, "county") ||
-      Map.get(addr, "state") ||
-      "中国"
-
-    osm_id = Map.get(body, "osm_id") || :erlang.phash2({lat, lon})
+      Map.get(addr, "state")
 
     address = %{
       display_name: display_name,
       osm_id: osm_id,
-      osm_type: Map.get(body, "osm_type", "node"),
-      latitude: lat,
-      longitude: lon,
+      osm_type: osm_type,
+      latitude: lat || Map.get(body, "lat"),
+      longitude: lon || Map.get(body, "lon"),
       name: name,
       house_number: Map.get(addr, "house_number"),
       road: Map.get(addr, "road"),
@@ -271,34 +294,25 @@ defmodule TeslaMate.Locations.Geocoder do
       postcode: Map.get(addr, "postcode"),
       state: Map.get(addr, "state"),
       state_district: nil,
-      country: Map.get(addr, "country", "中国"),
+      country: Map.get(addr, "country"),
       raw: body
     }
 
     {:ok, address}
   end
 
-  defp fallback_address(lat, lon) do
-    osm_id = :erlang.phash2({lat, lon})
-    address = %{
-      display_name: "#{Float.round(lat * 1.0, 5)}, #{Float.round(lon * 1.0, 5)}",
-      osm_id: osm_id,
-      osm_type: "fallback",
-      latitude: lat,
-      longitude: lon,
-      name: "地点",
-      house_number: nil,
-      road: nil,
-      neighbourhood: nil,
-      city: "中国",
-      county: nil,
-      postcode: nil,
-      state: nil,
-      state_district: nil,
-      country: "中国",
-      raw: %{}
-    }
-    {:ok, address}
+  defp into_osm_address(_body, _lat, _lon), do: {:error, :invalid_osm_response}
+
+  defp unknown_address(lat, lon) do
+    {:ok,
+     %{
+       display_name: "#{Float.round(lat * 1.0, 5)}, #{Float.round(lon * 1.0, 5)}",
+       osm_id: :erlang.phash2({lat, lon}),
+       osm_type: "unknown",
+       latitude: lat,
+       longitude: lon,
+       raw: %{"error" => "Unable to geocode"}
+     }}
   end
 
   defp get_nested(map, keys) when is_map(map) do
@@ -310,10 +324,13 @@ defmodule TeslaMate.Locations.Geocoder do
 
   defp get_nested(_not_map, _keys), do: nil
 
+  defp text_field(map, key) when is_map(map), do: get_nested(map, [key])
+  defp text_field(_value, _key), do: nil
+
   defp collect_poi_candidates(acc, items) when is_list(items) do
     Enum.reduce(items, acc, fn item, inner_acc ->
       name = Map.get(item, "name")
-      type = Map.get(item, "type", "")
+      type = text_field(item, "type") || ""
       distance = parse_distance(item["distance"])
       if is_binary(name) and name != "" do
         score = score_amap_poi(name, type)

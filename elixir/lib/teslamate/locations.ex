@@ -32,7 +32,24 @@ defmodule TeslaMate.Locations do
                _ -> Geocoder
              end)
 
-  def find_address(%{latitude: lat, longitude: lng}) do
+  @saved_address_radius_m 50
+
+  def find_address(%{latitude: lat, longitude: lng} = point) do
+    nearby =
+      from(a in Address,
+        where: a.osm_type not in ["unknown", "fallback"],
+        where: distance(a, point) <= @saved_address_radius_m,
+        limit: 2
+      )
+      |> Repo.all()
+
+    case nearby do
+      [%Address{} = address] -> {:ok, address}
+      _ -> reverse_lookup_address(lat, lng)
+    end
+  end
+
+  defp reverse_lookup_address(lat, lng) do
     %GlobalSettings{language: lang} = Settings.get_global_settings!()
 
     case nominatim(fn -> @geocoder.reverse_lookup(lat, lng, lang) end) do
@@ -78,8 +95,8 @@ defmodule TeslaMate.Locations do
   ]
 
   @doc """
-  Fetches all addresses from Nominatim in the language `lang`, without writing
-  anything. Pass the result to `update_addresses/1`.
+  Fetches localized address fields without writing anything. Nominatim lookups
+  use `lang`. Pass the result to `update_addresses/1`.
 
   This takes a while with many addresses: requests are paced to Nominatim's
   usage policy. So call it outside of a transaction, which would hold a
@@ -119,6 +136,18 @@ defmodule TeslaMate.Locations do
     case nominatim(fn -> @geocoder.reverse_lookup(address.latitude, address.longitude, lang) end) do
       {:ok, %{osm_id: ^id, osm_type: ^type} = attrs} ->
         {:ok, {address, Map.take(attrs, @localized_fields)}}
+
+      # Amap IDs include the formatted label, which can change at the same location.
+      {:ok, %{osm_type: "amap"} = attrs} when type == "amap" ->
+        {:ok, {address, Map.take(attrs, @localized_fields)}}
+
+      # Legacy placeholders have no provider identity to match.
+      {:ok, %{osm_type: resolved_type} = attrs}
+      when type == "fallback" and resolved_type in ["amap", "node", "way", "relation"] ->
+        {:ok, {address, Map.take(attrs, @localized_fields)}}
+
+      {:ok, %{osm_type: "unknown"}} ->
+        :skip
 
       {:ok, attrs} ->
         Logger.warning("""
@@ -170,16 +199,12 @@ defmodule TeslaMate.Locations do
   end
 
   defp merge_addresses(addresses, attrs) do
-    addresses =
-      Enum.reduce(addresses, %{}, fn %Address{osm_id: id, osm_type: type} = address, acc ->
-        Map.put(acc, {type, id}, {address, nil})
-      end)
+    by_provider_id =
+      Map.new(attrs, fn %{osm_id: id, osm_type: type} = attrs -> {{type, id}, attrs} end)
 
-    attrs
-    |> Enum.reduce(addresses, fn %{osm_id: id, osm_type: type} = attrs, acc ->
-      Map.update!(acc, {type, id}, fn {address, nil} -> {address, attrs} end)
+    Enum.map(addresses, fn %Address{osm_id: id, osm_type: type} = address ->
+      {address, Map.get(by_provider_id, {type, id})}
     end)
-    |> Map.values()
   end
 
   defp apply_geofence(%GeoFence{latitude: lat, longitude: lng, radius: r}, opts \\ []) do

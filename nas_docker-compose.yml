@@ -33,8 +33,7 @@ services:
       - POSTGRES_DB=teslamate
       - TZ=Asia/Shanghai
     volumes:
-      - ./data/db:/var/lib/postgresql/data
-      - ./init_gcj02.sql:/docker-entrypoint-initdb.d/init_gcj02.sql:ro # 自动初始化高德坐标纠偏函数
+      - ./data/db:/var/lib/postgresql
 
   grafana:
     image: teslamate-grafana-zh:4.5.0
@@ -60,10 +59,6 @@ services:
     image: eclipse-mosquitto:2
     container_name: teslamate_mosquitto
     restart: always
-    ports:
-      - 1883:1883 # 供标准 MQTT TCP 客户端连接 (TeslaPad 原生客户端等)
-      - 9002:9002 # 供 TeslaPad 网页端/H5 通过 WebSocket 实时获取车况与定位
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./data/mosquitto/data:/mosquitto/data
-

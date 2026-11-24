@@ -45,6 +45,8 @@ defmodule TeslaMate.Repair do
         :id,
         :car_id,
         :start_date,
+        :start_address_id,
+        :end_address_id,
         {:start_position, [:id, :latitude, :longitude]},
         {:end_position, [:id, :latitude, :longitude]}
       ],
@@ -94,8 +96,8 @@ defmodule TeslaMate.Repair do
 
         drive
         |> Drive.changeset(%{
-          start_address_id: get_address_id(drive.start_position),
-          end_address_id: get_address_id(drive.end_position)
+          start_address_id: drive.start_address_id || get_address_id(drive.start_position),
+          end_address_id: drive.end_address_id || get_address_id(drive.end_position)
         })
         |> Repo.update()
 

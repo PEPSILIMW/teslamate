@@ -130,6 +130,25 @@ defmodule TeslaMate.LocationsAddressesTest do
   end
 
   describe "find_address/1 " do
+    test "reuses a single saved address near the requested position" do
+      address =
+        address_fixture(%{
+          latitude: 31.3854,
+          longitude: 121.2451,
+          display_name: "张马路38弄小区, 嘉定区"
+        })
+
+      assert {:ok, ^address} = Locations.find_address(%{latitude: 31.3854, longitude: 121.2452})
+    end
+
+    test "geocodes a point when more than one saved address is nearby" do
+      address_fixture(%{latitude: 52.5145, longitude: 13.3501, osm_id: 42})
+      address_fixture(%{latitude: 52.5146, longitude: 13.3501, osm_id: 43})
+
+      assert {:ok, %Address{osm_id: 89_721_012}} =
+               Locations.find_address(%{latitude: 52.514521, longitude: 13.350144})
+    end
+
     test "looks up and creates a new address" do
       assert {:ok, %Address{} = address} =
                Locations.find_address(%{latitude: 52.019596, longitude: 8.526318})

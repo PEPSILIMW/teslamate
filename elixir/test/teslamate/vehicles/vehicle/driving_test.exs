@@ -307,7 +307,7 @@ defmodule TeslaMate.Vehicles.Vehicle.DrivingTest do
     end
 
     @tag :capture_log
-    test "interprets a significant offline period while driving with SOC gains as charge session",
+    test "closes a drive with offline range gains without inventing a charge start",
          %{test: name} do
       now = DateTime.utc_now()
       now_ts = DateTime.to_unix(now, :millisecond)
@@ -349,31 +349,6 @@ defmodule TeslaMate.Vehicles.Vehicle.DrivingTest do
       # Logs previous drive because of timeout
       assert_receive {:close_drive, ^drive}, 300
       assert_drive_addresses_put()
-
-      # Logs a charge session based on the available data
-      start_date =
-        now
-        |> DateTime.add(1, :millisecond)
-        |> DateTime.truncate(:millisecond)
-
-      end_date =
-        now
-        |> DateTime.add(1, :millisecond)
-        |> DateTime.add(5 * 60, :second)
-        |> DateTime.truncate(:millisecond)
-
-      assert_receive {:find_address, %{latitude: 0.1, longitude: 0.1}, checked_out?: false}
-
-      assert_receive {:start_charging_process, ^car, %{latitude: 0.1, longitude: 0.1},
-                      [address_id: 1]}
-
-      assert_receive {:insert_charge, charging_id,
-                      %{date: ^start_date, charge_energy_added: 0, charger_power: 0}}
-
-      assert_receive {:insert_charge, ^charging_id,
-                      %{date: ^end_date, charge_energy_added: 45, charger_power: 0}}
-
-      assert_receive {:complete_charging_process, ^charging_id}
 
       d1 = DateTime.from_unix!(now_ts + 1 + :timer.minutes(5), :millisecond)
       assert_receive {:start_state, ^car, :online, date: ^d1}
