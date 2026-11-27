@@ -32,7 +32,7 @@ defmodule TeslaMate.Locations do
                _ -> Geocoder
              end)
 
-  @saved_address_radius_m 50
+  @saved_address_radius_m 100
 
   def find_address(%{latitude: lat, longitude: lng} = point) do
     nearby =
